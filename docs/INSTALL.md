@@ -14,14 +14,45 @@
 
 ## 2. 安裝
 
+### Windows（PowerShell）
+
+1. 安裝 Python 3.11 以上：安裝畫面第一頁**勾選「Add python.exe to PATH」**。
+2. 安裝 Git：<https://git-scm.com/download/win>，一路按「Next」即可。
+3. 開啟「PowerShell」（開始選單搜尋 PowerShell），逐行貼上執行：
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/kaguyalearnwell/enterprise-investment-report-and-quant-trading.git
+cd enterprise-investment-report-and-quant-trading
+git checkout claude/trusting-gauss-pam41z
+py -3 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest
+```
+
+- 最後一行應顯示 `186 passed`（數字會隨開發增加；重點是沒有 `failed`）。
+- `Activate.ps1` 若出現「已停用指令碼執行」：先執行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，回答 `Y`，再重跑該行。
+- 啟用成功後，提示字元前面會出現 `(.venv)`。**之後每次開新的 PowerShell 都要先 `cd` 到專案資料夾再執行 `.venv\Scripts\Activate.ps1`。**
+- `git clone` 若要求登入：儲存庫是私人的，依畫面用你的 GitHub 帳號登入即可。
+
+### macOS / Linux
+
 ```bash
 git clone https://github.com/kaguyalearnwell/enterprise-investment-report-and-quant-trading.git
 cd enterprise-investment-report-and-quant-trading
-git checkout claude/trusting-gauss-pam41z      # 目前的開發分支
-python -m venv .venv
-# Windows:  .venv\Scripts\activate      macOS / Linux:  source .venv/bin/activate
+git checkout claude/trusting-gauss-pam41z
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest                              # 應顯示全部測試通過
+python -m pytest
+```
+
+### 之後更新程式
+
+```bash
+git pull
+pip install -r requirements.txt
 ```
 
 ## 3. 設定 Token
