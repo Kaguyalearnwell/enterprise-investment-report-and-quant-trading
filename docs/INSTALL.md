@@ -34,7 +34,7 @@ python -m pytest
 - 最後一行應顯示 `186 passed`（數字會隨開發增加；重點是沒有 `failed`）。
 - `Activate.ps1` 若出現「已停用指令碼執行」：先執行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，回答 `Y`，再重跑該行。
 - 啟用成功後，提示字元前面會出現 `(.venv)`。**之後每次開新的 PowerShell 都要先 `cd` 到專案資料夾再執行 `.venv\Scripts\Activate.ps1`。**
-- `git clone` 若要求登入：儲存庫是私人的，依畫面用你的 GitHub 帳號登入即可。
+- `git clone` 若要求登入（私人儲存庫才會）：依畫面用你的 GitHub 帳號登入即可。
 
 ### macOS / Linux
 
