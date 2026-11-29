@@ -163,7 +163,7 @@ class FinMindProvider(DataProvider):
         cal = pd.DataFrame({
             "date": d.dt.strftime("%Y-%m-%d"),
             "is_trading_day": 1,
-            "session_type": ["saturday_makeup" if wd >= 5 else "regular" for wd in d.dt.weekday],
+            "session_type": ["saturday_makeup" if wd >= 5 else "regular" for wd in d.dt.dayofweek],
             "source": SOURCE,
         })
         # TWSE and TPEx share one calendar.

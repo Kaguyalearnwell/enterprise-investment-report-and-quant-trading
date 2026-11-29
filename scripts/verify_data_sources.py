@@ -108,7 +108,7 @@ def main() -> None:
     C["TaiwanStockTradingDate"] = {
         "rows": len(td), "min": str(td.min().date()), "max": str(td.max().date()),
         "dates_after_today": int((td > today).sum()),
-        "weekend_trading_dates_since_2013": [str(d.date()) for d in td[(td >= "2013-01-01") & (td.dt.weekday >= 5)]],
+        "weekend_trading_dates_since_2013": [str(d.date()) for d in td[(td >= "2013-01-01") & (td.dt.dayofweek >= 5)]],
     }
 
     # 3. Delisted stocks: does free TaiwanStockPrice still return their history?
