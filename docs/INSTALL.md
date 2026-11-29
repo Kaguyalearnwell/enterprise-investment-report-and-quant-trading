@@ -16,7 +16,7 @@
 
 ### Windows（PowerShell）
 
-1. 安裝 Python 3.11 以上：安裝畫面第一頁**勾選「Add python.exe to PATH」**。
+1. 安裝 Python 3.13（<https://www.python.org/downloads/>；3.11 以上即可，**3.10 以下無法執行**）：安裝畫面第一頁**勾選「Add python.exe to PATH」**。電腦已有舊版 Python 也沒關係，新舊可以並存；用 `py -0` 可列出已安裝的版本。
 2. 安裝 Git：<https://git-scm.com/download/win>，一路按「Next」即可。
 3. 開啟「PowerShell」（開始選單搜尋 PowerShell），逐行貼上執行：
 
@@ -25,12 +25,14 @@ cd $HOME\Documents
 git clone https://github.com/kaguyalearnwell/enterprise-investment-report-and-quant-trading.git
 cd enterprise-investment-report-and-quant-trading
 git checkout claude/trusting-gauss-pam41z
-py -3 -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python --version
+python -m pip install -r requirements.txt
 python -m pytest
 ```
 
+- `python --version` 必須是 3.11 以上；若顯示 3.9 等舊版，表示虛擬環境是用舊版 Python 建的，刪掉 `.venv` 資料夾後用 `py -3.13` 重建。
 - 最後一行應顯示 `186 passed`（數字會隨開發增加；重點是沒有 `failed`）。
 - `Activate.ps1` 若出現「已停用指令碼執行」：先執行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，回答 `Y`，再重跑該行。
 - 啟用成功後，提示字元前面會出現 `(.venv)`。**之後每次開新的 PowerShell 都要先 `cd` 到專案資料夾再執行 `.venv\Scripts\Activate.ps1`。**
