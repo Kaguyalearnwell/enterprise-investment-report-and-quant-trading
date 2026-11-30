@@ -265,7 +265,7 @@ cd frontend && npm install && npm run build && cd ..
 之後每次：
 
 ```bash
-uvicorn backend.api.app:app --port 8000
+python -m backend.api
 ```
 
 瀏覽器打開 `http://127.0.0.1:8000`。
