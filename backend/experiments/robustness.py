@@ -8,6 +8,7 @@ information can enter the grid, the selection or the walk-forward.
 from __future__ import annotations
 
 import copy
+import logging
 import itertools
 import math
 from concurrent.futures import ProcessPoolExecutor
@@ -18,6 +19,8 @@ import pandas as pd
 from backend.experiments import stats
 from backend.experiments.context import ExperimentContext
 from backend.strategies.fib_bb_weekly import VERSIONS, compute_features, entry_signals
+
+log = logging.getLogger(__name__)
 
 GRID = {
     "ma_set": [(10, 28, 45), (13, 34, 55), (16, 40, 65)],
@@ -88,7 +91,11 @@ def grid_signals(inputs: dict[str, pd.DataFrame], cfg: dict, window: tuple[str, 
     if limit:                                   # pipeline test only: the baseline plus the first combinations
         cs = [BASELINE] + [c for c in cs if key(c) != key(BASELINE)][: limit - 1]
     with ProcessPoolExecutor(max_workers=workers, initializer=_init, initargs=(inputs, cfg, window)) as ex:
-        sigs = list(ex.map(_signals_for_combo, cs, chunksize=4))
+        sigs = []
+        for i, sg in enumerate(ex.map(_signals_for_combo, cs, chunksize=4), 1):
+            sigs.append(sg)
+            if i % 10 == 0 or i == len(cs):
+                log.info("grid signals %d/%d combinations", i, len(cs))
     return {key(c): (c, s) for c, s in zip(cs, sigs)}
 
 

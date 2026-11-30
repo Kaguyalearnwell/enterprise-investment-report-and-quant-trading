@@ -64,6 +64,9 @@ def metric_table(rows: dict[str, dict], seg: str) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--out", default="stage5_results",
+                    help="report name under reports/ (e.g. stage5_full_market); .md and .json are written")
+    ap.add_argument("--workers", type=int, default=4, help="processes for the parameter grid")
     args = ap.parse_args()
     setup_logging()
     t0 = time.time()
@@ -79,7 +82,9 @@ def main() -> int:
     seg_is, seg_val = ctx.segments["IS"], ctx.segments["VALIDATION"]
     log.info("universe %d stocks, IS %s, VALIDATION %s, OOS %s (sealed)", len(ctx.ids), seg_is, seg_val,
              ctx.segments["OOS"])
-    R: dict = {"segments": ctx.segments, "universe": len(ctx.ids), "excluded": ctx.excluded}
+    R: dict = {"segments": ctx.segments, "universe": len(ctx.ids), "excluded": ctx.excluded,
+               "common_listed": int(db.read_sql("SELECT COUNT(*) n FROM security_master WHERE security_type='common' "
+                                                "AND exchange IN ('TWSE','TPEX')").n[0])}
 
     # ---- 1. factor designs ---------------------------------------------------------------------------
     e1 = reg.start("factorial_2x2x2", "factorial", {"cells": {k: list(v) for k, v in dz.CELLS_2X2X2.items()}},
@@ -189,7 +194,7 @@ def main() -> int:
                                               "exit_grid": rb.EXIT_GRID, "selection": "plateau centre on IS Sharpe"},
                    "IS+VALIDATION", "parameter robustness (T10), DSR (T8), PBO (T9)", vid)
     inputs = ctx.inputs()
-    grid = rb.grid_signals(inputs, cfg, (ctx.start, ctx.end), workers=4, limit=9 if args.quick else None)
+    grid = rb.grid_signals(inputs, cfg, (ctx.start, ctx.end), workers=args.workers, limit=9 if args.quick else None)
     log.info("grid signals computed: %d combinations (%.0fs)", len(grid), time.time() - t0)
     grid_rets, grid_is = {}, {}
     for k, (combo, sig) in grid.items():
@@ -281,17 +286,20 @@ def main() -> int:
     R["seconds"] = time.time() - t0
     R["total_trials_in_registry"] = reg.total_trials()
 
-    out_json = ROOT / "reports" / "stage5_results.json"
+    out_json = ROOT / "reports" / f"{args.out}.json"
     out_json.write_text(json.dumps(clean(R), ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    write_report(R, ROOT / "reports" / "stage5_results.md", args.quick)
+    write_report(R, ROOT / "reports" / f"{args.out}.md", args.quick)
     log.info("stage 5 done in %.0f s", time.time() - t0)
     return 0
 
 
 def write_report(R: dict, path: Path, quick: bool) -> None:
     sg = R["segments"]
+    # "full market" = the universe covers at least 80% of the listed/OTC common stocks in the master table
+    full = R["universe"] >= 0.8 * R.get("common_listed", 10**9)
     L = ["# Stage 5 統計驗證結果（自動產生）", "",
-         f"- 樣本：開發環境 {R['universe']} 檔（**非全市場**）；排除 {R['excluded']}",
+         (f"- 樣本：全市場 {R['universe']} 檔（含已下市；主檔上市櫃普通股 {R['common_listed']} 檔）；排除 {R['excluded']}"
+          if full else f"- 樣本：{R['universe']} 檔（**非全市場**）；排除 {R['excluded']}"),
          f"- In-Sample {sg['IS'][0]} ~ {sg['IS'][1]}；Validation {sg['VALIDATION'][0]} ~ {sg['VALIDATION'][1]}；"
          f"OOS {sg['OOS'][0]} ~ {sg['OOS'][1]} **封存，未模擬**",
          f"- 登記的試驗總數（實驗登記表）：{R['total_trials_in_registry']}；執行時間 {R['seconds'] / 60:.1f} 分鐘"
@@ -394,8 +402,8 @@ def write_report(R: dict, path: Path, quick: bool) -> None:
     h4 = R["H4_volume_LOO"]
     L += ["", f"H4（成交量）：E 期望值 {f(h4['E'])}R；E 移除成交量條件 {f(h4['E_without_volume'])}R（描述性比較）", "",
           "## 10. 限制", "",
-          "- 72 檔開發樣本、含刻意挑選的困難案例：**結果用於驗證方法，不能作為策略是否有效的結論**。",
-          "- 正式結論須在全市場資料庫上依預先登記重新執行，並經使用者確認研究預設值後才解封 OOS。",
+          ("- 全市場樣本；研究預設值仍待使用者確認，確認前 OOS 維持封存。" if full else
+           "- 非全市場樣本：**結果用於驗證方法，不能作為策略是否有效的結論**；正式結論須在全市場資料庫上重新執行。"),
           "- 處置股、全額交割股未模擬；產業為目前分類；除權息以參考價做價值保留近似。"]
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
 
