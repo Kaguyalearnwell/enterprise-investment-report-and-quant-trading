@@ -26,6 +26,8 @@
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | **使用說明書**：功能現況、指令手冊、報告解讀、資料規則、疑難排解 |
 | [`docs/INSTALL.md`](docs/INSTALL.md) | 在你電腦上安裝、建立全市場資料庫、每日更新 |
 | [`backend/`](backend/) | Python 後端（資料管線、資料庫、指標、訊號、回測、統計、基本面、唯讀 API；186 項測試） |
+| [`tradingview/`](tradingview/) | TradingView Pine v6 視覺化指標（只看圖，不交易） |
+| `python -m backend.cli research <代號>` | 個股研究資料報告（時點正確、不含評級與目標價），見 USER_GUIDE §6.5.1 |
 | [`frontend/`](frontend/) | 唯讀研究 Dashboard（React＋TypeScript＋Vite＋ECharts），啟動見 USER_GUIDE §6.6 |
 
 ## 兩階段研究流程
