@@ -99,6 +99,9 @@ def _parser() -> argparse.ArgumentParser:
     bs = bsub.add_parser("show", help="metrics of one run (In-Sample only unless --unseal)")
     bs.add_argument("run_id")
     bs.add_argument("--unseal", action="store_true", help="also show VALIDATION / OOS (see Stage 4 report)")
+    rs = sub.add_parser("research", help="company research data sheet (point in time; no rating, no target price)")
+    rs.add_argument("stocks", nargs="+", help="stock ids")
+    rs.add_argument("--as-of", dest="research_as_of", help="YYYY-MM-DD (default: latest completed trading day)")
     sub.add_parser("registry", help="seed / refresh data_source_registry")
     v = sub.add_parser("version", help="record a data version fingerprint")
     v.add_argument("description")
@@ -184,6 +187,20 @@ def main(argv: list[str] | None = None) -> int:
         m = db.read_sql("SELECT segment, metric, value FROM performance_metrics WHERE run_id = ?", (args.run_id,))
         piv = m[m.segment.isin(segs)].pivot(index="metric", columns="segment", values="value")
         print(piv.to_string())
+        return 0
+    if args.cmd == "research":
+        import json
+
+        from backend.research.company_report import build, render
+        day = args.research_as_of or as_of
+        out_dir = s.reports_dir / "research"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for sid in args.stocks:
+            rep = build(db, sid, day)
+            (out_dir / f"{sid}_{day}.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1, default=str),
+                                                      encoding="utf-8")
+            (out_dir / f"{sid}_{day}.md").write_text(render(rep), encoding="utf-8")
+            log.info("research report: %s", out_dir / f"{sid}_{day}.md")
         return 0
     if args.cmd == "registry":
         log.info("data_source_registry rows written: %d", seed_source_registry(db))
