@@ -1,0 +1,142 @@
+//@version=6
+// Fib MA 13/34/55 + Bollinger Bandwidth Squeeze Breakout + Weekly Trend Filter
+// VISUALISATION ONLY. Mirrors backend/strategies/fib_bb_weekly.py (code version fib_bb_weekly/2).
+// No orders, no strategy(), no alerts: research signals are shown on the chart, nothing is traded.
+// The Python research system is the reference; see tradingview/README.md for the known differences.
+indicator("Fib MA + BBW Squeeze + Weekly (research view)", shorttitle = "FibBBW", overlay = true,
+          max_labels_count = 500)
+
+// ---- inputs (defaults = backend/config/strategy_default.toml) -----------------------------------------
+grpT = "趨勢 Trend"
+maFast = input.int(13, "MA fast", minval = 1, group = grpT)
+maMid  = input.int(34, "MA mid",  minval = 1, group = grpT)
+maSlow = input.int(55, "MA slow", minval = 1, group = grpT)
+slopeK = input.int(5,  "MA slow slope lookback", minval = 1, group = grpT)
+
+grpB = "布林壓縮 Bollinger"
+bbLen    = input.int(20, "BB period", minval = 2, group = grpB)
+bbK      = input.float(2.0, "BB std multiplier", step = 0.1, group = grpB)
+pctLen   = input.int(120, "BBW percentile lookback (current bar excluded)", minval = 10, group = grpB)
+sqPct    = input.float(20.0, "Squeeze if BBW percentile <=", group = grpB)
+sqRecent = input.int(6, "Squeeze seen within last N bars", minval = 1, group = grpB)
+
+grpV = "成交量與流動性 Volume & liquidity"
+volLen      = input.int(20, "Volume MA", minval = 1, group = grpV)
+volMult     = input.float(1.5, "Volume >", step = 0.1, group = grpV)
+volPrior    = input.bool(false, "Volume MA excludes today (prior_20 variant)", group = grpV)
+toLen       = input.int(20, "Turnover MA", minval = 1, group = grpV)
+minTurnover = input.float(20000000, "Min 20-day average turnover (NT$)", group = grpV)
+volUnit     = input.float(1.0, "Shares per volume unit on this chart (1 = shares, 1000 = lots)", group = grpV)
+
+grpS = "顯示 Display"
+version   = input.string("E", "Entry version", options = ["A", "B", "C", "D", "E", "S0"], group = grpS)
+useAdj    = input.bool(true, "Signals on dividend-adjusted prices (like Python)", group = grpS)
+showBands = input.bool(true, "Show Bollinger Bands", group = grpS)
+showTable = input.bool(true, "Show condition table", group = grpS)
+
+// ---- price series -----------------------------------------------------------------------------------
+// Python computes signals on back-adjusted prices. adjustment.dividends asks TradingView for the
+// dividend-adjusted series of the same symbol; liquidity always uses the raw (unadjusted) chart prices.
+adjTicker = ticker.modify(syminfo.tickerid, adjustment = adjustment.dividends)
+src       = useAdj ? request.security(adjTicker, timeframe.period, close, lookahead = barmerge.lookahead_off) : close
+
+// ---- trend ------------------------------------------------------------------------------------------
+mf = ta.sma(src, maFast)
+mm = ta.sma(src, maMid)
+ms = ta.sma(src, maSlow)
+slope = (ms - ms[slopeK]) / slopeK
+dailyTrend = mf > mm and mm > ms and slope > 0
+
+// ---- compression ------------------------------------------------------------------------------------
+basis = ta.sma(src, bbLen)
+dev   = ta.stdev(src, bbLen, true)                 // population std, as std_ddof = 0 in Python
+upper = basis + bbK * dev
+lower = basis - bbK * dev
+bbw   = (upper - lower) / basis
+// ta.percentrank compares the current value with the previous pctLen values (current bar excluded),
+// the same window as Python percent_rank. Python additionally treats values equal within 1e-9 as ties.
+bbwPct = ta.percentrank(bbw, pctLen)
+squeeze = bbwPct <= sqPct
+recentSqueeze = ta.highest(squeeze ? 1 : 0, sqRecent) == 1
+
+// ---- breakout & volume ------------------------------------------------------------------------------
+breakout = src > upper
+vMa = ta.sma(volume, volLen)
+volConfirm = volume > volMult * (volPrior ? vMa[1] : vMa)
+turnoverMa = ta.sma(close * volume * volUnit, toLen)          // raw prices x shares
+liquid = turnoverMa >= minTurnover
+
+// ---- weekly filter: previous COMPLETED week only (no repaint) ---------------------------------------
+// Evaluated on the weekly series; [1] + lookahead_on returns the last COMPLETED week on every daily bar.
+wTrendExpr() =>
+    wf = ta.sma(close, maFast)
+    wm = ta.sma(close, maMid)
+    ws = ta.sma(close, maSlow)
+    cond = wf > wm and wm > ws and ws > ws[1]
+    [cond[1], ws[2]]                       // ws[2] = slow MA one week before the source week: warm-up check
+wTicker = useAdj ? adjTicker : syminfo.tickerid
+[weeklyTrend, wWarm] = request.security(wTicker, "W", wTrendExpr(), lookahead = barmerge.lookahead_on)
+
+// ---- versions (cumulative), rising-edge entries -----------------------------------------------------
+warm = not na(ms) and not na(slope) and not na(bbwPct) and not na(turnoverMa) and not na(wWarm)
+eligible = warm and liquid
+dt = dailyTrend
+rs = recentSqueeze
+bo = breakout
+vc = volConfirm
+wt = weeklyTrend
+stateA  = eligible and dt
+stateB  = stateA and rs
+stateC  = stateB and bo
+stateD  = stateC and vc
+stateE  = stateD and wt
+stateS0 = eligible and rs and bo and vc
+state = switch version
+    "A" => stateA
+    "B" => stateB
+    "C" => stateC
+    "D" => stateD
+    "S0" => stateS0
+    => stateE
+entry = state and not state[1]
+
+// ---- plots ------------------------------------------------------------------------------------------
+// The MAs and bands are drawn in the units of the signal series; with adjusted prices they can sit
+// slightly off raw candles before ex-dividend dates. Turn on the chart's own "ADJ" setting to align them.
+plot(mf, "MA fast", color = color.new(#257de0, 0), linewidth = 2)
+plot(mm, "MA mid",  color = color.new(#f47230, 0), linewidth = 2)
+plot(ms, "MA slow", color = color.new(#6a4ce2, 0), linewidth = 2)
+pU = plot(showBands ? upper : na, "BB upper", color = color.new(color.gray, 30))
+pL = plot(showBands ? lower : na, "BB lower", color = color.new(color.gray, 30))
+fill(pU, pL, color = squeeze ? color.new(#f2a600, 85) : color.new(color.gray, 94), title = "Squeeze shading")
+bgcolor(wt ? color.new(#00b894, 94) : na, title = "Weekly trend (previous week)")
+plotshape(entry, "Research signal", shape.triangleup, location.belowbar, color = #f2a600, size = size.small,
+          text = "研究訊號")
+
+// ---- condition table (last bar) ---------------------------------------------------------------------
+var table t = table.new(position.top_right, 2, 9, border_width = 1)
+cell(r, name, ok) =>
+    table.cell(t, 0, r, name, text_color = chart.fg_color, text_size = size.small)
+    table.cell(t, 1, r, ok ? "✓" : "✗", text_color = ok ? color.new(#00b894, 0) : color.new(#ec4647, 0),
+               text_size = size.small)
+if showTable and barstate.islast
+    table.cell(t, 0, 0, "條件（" + version + "）", text_color = chart.fg_color, text_size = size.small)
+    table.cell(t, 1, 0, "BBW% " + str.tostring(bbwPct, "#.0"), text_color = chart.fg_color, text_size = size.small)
+    cell(1, "日線多頭排列", dt)
+    cell(2, "近期壓縮", rs)
+    cell(3, "突破上軌", bo)
+    cell(4, "成交量確認", vc)
+    cell(5, "週線（上週）", wt)
+    cell(6, "流動性", liquid)
+    cell(7, "暖機完成", warm)
+    table.cell(t, 0, 8, "僅供研究，非交易指令", text_color = chart.fg_color, text_size = size.tiny)
+
+// ---- per-bar values for the Data Window (hover any past bar to compare with `signals explain`) ------
+plot(bbwPct, "BBW percentile", display = display.data_window)
+plot(dt ? 1 : 0, "1 daily_trend", display = display.data_window)
+plot(rs ? 1 : 0, "2 recent_squeeze", display = display.data_window)
+plot(bo ? 1 : 0, "3 breakout", display = display.data_window)
+plot(vc ? 1 : 0, "4 volume_confirm", display = display.data_window)
+plot(wt ? 1 : 0, "5 weekly_trend", display = display.data_window)
+plot(liquid ? 1 : 0, "6 liquid", display = display.data_window)
+plot(state ? 1 : 0, "state (selected version)", display = display.data_window)
