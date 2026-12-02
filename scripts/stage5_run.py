@@ -22,6 +22,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from backend.backtesting import performance as pf  # noqa: E402
 from backend.config.settings import get_settings  # noqa: E402
 from backend.config.strategy_config import load_config  # noqa: E402
 from backend.core.logger import setup_logging  # noqa: E402
@@ -118,6 +119,10 @@ def main() -> int:
     reg.finish(e2, {k: v["metrics"] for k, v in abl.items()})
     R["ablation"] = {k: v["metrics"] for k, v in abl.items()}
     log.info("ablation done (%.0fs)", time.time() - t0)
+    # buy-and-hold total-return indices over the same segments (context only; not a hypothesis test)
+    idx = db.read_sql("SELECT index_id, date, value FROM benchmark_index")
+    R["benchmark"] = {i: {seg: pf.benchmark_metrics(g, *ctx.segments[seg], cfg["backtest"]["risk_free_rate"])
+                          for seg in ("IS", "VALIDATION")} for i, g in idx.groupby("index_id")}
 
     # ---- 3. matched random-entry benchmark ---------------------------------------------------------------
     e3 = reg.start("random_benchmark_E", "random_benchmark", {"template": "E", "n": n_random, "seed": 7},
@@ -305,6 +310,18 @@ def write_report(R: dict, path: Path, quick: bool) -> None:
          f"- 登記的試驗總數（實驗登記表）：{R['total_trials_in_registry']}；執行時間 {R['seconds'] / 60:.1f} 分鐘"
          + ("；**QUICK 模式（只用於測試流程）**" if quick else ""),
          "- 研究預設值（追價 1 ATR、投組風險計算、排序、零股、市場環境分類）**尚待使用者確認**。", ""]
+    if R.get("benchmark"):
+        L += ["## 0. 與大盤比較（報酬指數買進持有；只作背景，不是假設檢定）", "",
+              "| 區段 | 標的 | 年化報酬 | 總報酬 | Sharpe | MDD | 年化波動 |", "|---|---|---|---|---|---|---|"]
+        for seg in ("IS", "VALIDATION"):
+            e = R["ablation"]["E"][seg]
+            L.append(f"| {seg} | 策略 E | {pct(e.get('cagr'))} | {pct(e.get('total_return'))} | {f(e.get('sharpe'))} | "
+                     f"{pct(e.get('max_drawdown'))} | {pct(e.get('volatility'))} |")
+            for i, m in R["benchmark"].items():
+                mm = m[seg]
+                L.append(f"| {seg} | {i} 報酬指數 | {pct(mm.get('cagr'))} | {pct(mm.get('total_return'))} | "
+                         f"{f(mm.get('sharpe'))} | {pct(mm.get('max_drawdown'))} | {pct(mm.get('volatility'))} |")
+        L += ["", "策略的平均曝險通常遠低於 100%：年化報酬的差距部分來自持股比重；Sharpe 與 MDD 才是風險調整後的比較。", ""]
     fac = R["factorial"]
     for seg, name in (("IS", "In-Sample"), ("VALIDATION", "Validation")):
         L += [f"## 1. 因子設計（{name}）", ""]

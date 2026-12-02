@@ -69,7 +69,7 @@ def equity_metrics(daily: pd.DataFrame, rf: float = 0.0) -> dict:
         "calmar": float(cagr / mdd) if mdd > 0 and not math.isnan(cagr) else math.nan,
         "max_drawdown_duration_days": float(longest), "average_drawdown": float(-dd[dd < 0].mean()) if (dd < 0).any() else 0.0,
         "recovery_days_from_max_drawdown": float(recovery),
-        "exposure_mean": float(daily["exposure"].mean()), "years": float(years),
+        "exposure_mean": float(daily["exposure"].mean()) if "exposure" in daily else math.nan, "years": float(years),
     }
 
 
@@ -84,6 +84,12 @@ def monthly_returns(daily: pd.DataFrame) -> pd.Series:
     eq = daily.set_index(pd.DatetimeIndex(daily["date"]))["equity"].astype(float)
     last = eq.groupby([eq.index.year, eq.index.month]).last()
     return last / last.shift(1).fillna(eq.iloc[0]) - 1
+
+
+def benchmark_metrics(index: pd.DataFrame, start: str, end: str, rf: float = 0.0) -> dict:
+    """Buy-and-hold metrics of a total-return index (columns date, value) over [start, end]."""
+    d = index[(index["date"] >= start) & (index["date"] <= end)].sort_values("date")
+    return equity_metrics(d.rename(columns={"value": "equity"})[["date", "equity"]], rf)
 
 
 def _aggregate_r(t: pd.DataFrame) -> float:

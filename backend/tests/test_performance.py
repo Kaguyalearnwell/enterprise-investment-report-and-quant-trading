@@ -17,3 +17,12 @@ def test_aggregate_r_is_not_dominated_by_a_tiny_position():
     assert m["expectancy_r"] == pytest.approx(-39.4)                        # mean of ratios: misleading
     assert m["aggregate_r"] == pytest.approx(5960.0 / 5000.5)               # sum P&L / sum risk: ~ +1.19R
     assert m["median_r"] == pytest.approx(-39.4)
+
+
+def test_benchmark_metrics_buy_and_hold_index():
+    from backend.backtesting.performance import benchmark_metrics
+    idx = pd.DataFrame({"date": ["2021-01-04", "2021-01-05", "2021-01-06", "2021-01-07"],
+                        "value": [100.0, 110.0, 99.0, 121.0]})
+    m = benchmark_metrics(idx, "2021-01-05", "2021-01-07")
+    assert m["total_return"] == pytest.approx(0.10)                       # 110 -> 121, the first day excluded
+    assert m["max_drawdown"] == pytest.approx(0.10)                       # 110 -> 99
