@@ -100,6 +100,7 @@ class PortfolioEngine:
         self.stop_mult, self.trail_mult = r["stop_atr_mult"], r["trail_atr_mult"]
         self.trend_bars, self.time_bars, self.time_r = r["trend_exit_bars"], r["time_stop_bars"], r["time_stop_min_r"]
         self.max_gap_atr = r["max_gap_atr"]
+        self.min_risk_frac = float(a.get("min_position_risk_fraction", 0.0))
         self.lots_until, self.board_lot = b["whole_lots_until"], b["board_lot"]
         self.rank, self.seed = b["signal_rank"], b["random_seed"]
 
@@ -215,6 +216,9 @@ class PortfolioEngine:
                         shares = lot_shares(n, d, self.lots_until, self.board_lot)
                     if shares <= 0:
                         skipped[f"size_zero:{binding}"] = skipped.get(f"size_zero:{binding}", 0) + 1
+                        continue
+                    if shares * (fill - stop) < self.min_risk_frac * self.limits["risk_pct"] * prev_equity:
+                        skipped[f"size_below_min:{binding}"] = skipped.get(f"size_below_min:{binding}", 0) + 1
                         continue
                     value = shares * fill
                     fee = self.cost.commission(value)

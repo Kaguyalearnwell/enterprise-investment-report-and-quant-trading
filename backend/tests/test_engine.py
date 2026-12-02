@@ -207,3 +207,19 @@ def test_ranking_does_not_depend_on_input_order(cfg):
     b = engine(cash_cfg).run(DAYS[:5], bars, {DAYS[1]: list(reversed(sigs))}, {}, meta)
     assert [t["stock_id"] for t in a.trades] == [t["stock_id"] for t in b.trades]
     assert len(a.trades) == 2
+
+
+def test_leftover_budget_does_not_open_a_one_share_position(cfg):
+    """Regression (full-market Stage 5): a nearly exhausted budget used to buy 1 share after 2020-10-26,
+    paying ~NT$40 of minimum commission on a ~NT$100 position (R around -80)."""
+    bars = {sid: flat() for sid in ("1111", "2222", "3333")}
+    meta = {sid: {"industry": sid, "name": sid} for sid in bars}
+    sigs = {DAYS[1]: [{"stock_id": sid, "signal_date": DAYS[1], "close": 100.0, "atr": 2.0, "turnover": 1e9}
+                      for sid in bars]}
+    c = copy.deepcopy(cfg)
+    c["account"]["max_gross_exposure"] = 0.2005               # two 10% positions + ~NT$500 of room
+    res = engine(c).run(DAYS[:5], bars, sigs, {}, meta)
+    assert len(res.trades) == 2 and res.skipped.get("size_below_min:max_exposure") == 1
+    c["account"]["min_position_risk_fraction"] = 0.0          # the old behaviour, for comparison
+    old = engine(c).run(DAYS[:5], bars, sigs, {}, meta)
+    assert len(old.trades) == 3 and min(t["shares"] for t in old.trades) < 10

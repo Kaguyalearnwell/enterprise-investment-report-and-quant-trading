@@ -86,6 +86,13 @@ def monthly_returns(daily: pd.DataFrame) -> pd.Series:
     return last / last.shift(1).fillna(eq.iloc[0]) - 1
 
 
+def _aggregate_r(t: pd.DataFrame) -> float:
+    if not {"shares", "entry_price", "initial_stop"} <= set(t.columns):
+        return math.nan
+    risk = (t["shares"].astype(float) * (t["entry_price"].astype(float) - t["initial_stop"].astype(float))).clip(lower=0)
+    return float(t["pnl"].sum() / risk.sum()) if risk.sum() > 0 else math.nan
+
+
 def trade_metrics(trades: pd.DataFrame, daily: pd.DataFrame | None = None) -> dict:
     t = trades[trades["is_closed"] == 1] if not trades.empty else trades
     n = len(t)
@@ -110,6 +117,9 @@ def trade_metrics(trades: pd.DataFrame, daily: pd.DataFrame | None = None) -> di
         "average_win": avg_w, "average_loss": avg_l,
         "payoff_ratio": avg_w / avg_l if avg_l and not math.isnan(avg_l) and avg_l > 0 else math.nan,
         "expectancy_pnl": float(t["pnl"].mean()), "expectancy_r": float(t["r_multiple"].astype(float).mean()),
+        # mean R is a mean of ratios: tiny initial risks dominate it. Aggregate R weights every trade by its
+        # risk (sum of P&L / sum of initial risk) and is reported next to it (Stage 5 amendment 1).
+        "aggregate_r": _aggregate_r(t), "median_r": float(t["r_multiple"].astype(float).median()),
         "average_trade_return": float(ret.mean()), "median_trade_return": float(ret.median()),
         "max_trade_profit": float(t["pnl"].max()), "max_trade_loss": float(t["pnl"].min()),
         "max_consecutive_wins": _streak(list(order["return_pct"] > BREAKEVEN)),

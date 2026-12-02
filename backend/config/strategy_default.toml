@@ -8,6 +8,10 @@ max_weight_per_stock = 0.10
 max_weight_per_industry = 0.25
 max_gross_exposure = 0.90
 max_portfolio_open_risk = 0.05
+# Minimum position (user decision 2026-12-02, option a): skip an entry whose initial risk
+# (shares x stop distance) is below this fraction of the target risk (risk_per_trade x equity).
+# Prevents the 1-share "leftover budget" positions found in the full-market Stage 5 run.
+min_position_risk_fraction = 0.25
 
 [trend]
 ma_fast = 13

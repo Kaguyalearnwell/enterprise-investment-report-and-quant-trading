@@ -51,7 +51,7 @@ def pct(x):
 
 
 def metric_table(rows: dict[str, dict], seg: str) -> list[str]:
-    cols = [("trades", "交易數", f), ("win_rate", "勝率", pct), ("profit_factor", "PF", f), ("expectancy_r", "期望值R", f),
+    cols = [("trades", "交易數", f), ("win_rate", "勝率", pct), ("profit_factor", "PF", f), ("expectancy_r", "期望值R", f), ("aggregate_r", "彙總R", f),
             ("cagr", "CAGR", pct), ("max_drawdown", "MDD", pct), ("sharpe", "Sharpe", f), ("average_holding_days", "持有天數", f)]
     L = ["| 組合 | " + " | ".join(c[1] for c in cols) + " | 勝率95%區間 |", "|" + "---|" * (len(cols) + 2)]
     for label, m in rows.items():

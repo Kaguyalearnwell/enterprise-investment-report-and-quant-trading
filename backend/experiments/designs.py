@@ -24,7 +24,7 @@ CELLS_2X2 = {"MA+SQBO": MA + SQBO, "MA": MA, "SQBO": SQBO}
 CELLS_2X2X2 = {**CELLS_2X2, "MA+SQBO+W": MA + SQBO + W, "MA+W": MA + W, "SQBO+W": SQBO + W, "W": W}
 E_CONDS = VERSIONS["E"]
 LOO = {f"E-{c}": tuple(x for x in E_CONDS if x != c) for c in E_CONDS}
-KEY = ["trades", "win_rate", "win_rate_ci_low", "win_rate_ci_high", "profit_factor", "expectancy_r", "average_win",
+KEY = ["trades", "win_rate", "win_rate_ci_low", "win_rate_ci_high", "profit_factor", "expectancy_r", "aggregate_r", "median_r", "average_win",
        "average_loss", "cagr", "max_drawdown", "sharpe", "sortino", "average_holding_days", "exposure_mean",
        "total_costs"]
 
@@ -87,7 +87,7 @@ def effects(ctx: ExperimentContext, cells: dict, none_trades: pd.DataFrame, seg:
 
 def random_benchmark(ctx: ExperimentContext, strategy: dict, randoms: list[dict], seg: str = "IS") -> dict:
     out = {"segment": seg, "n_random": len(randoms)}
-    for k in ("expectancy_r", "profit_factor", "sharpe", "cagr", "win_rate", "max_drawdown"):
+    for k in ("expectancy_r", "aggregate_r", "profit_factor", "sharpe", "cagr", "win_rate", "max_drawdown"):
         s = strategy["metrics"][seg].get(k)
         vals = np.asarray([x["metrics"][seg].get(k) for x in randoms], float)
         vals = vals[~np.isnan(vals)]
