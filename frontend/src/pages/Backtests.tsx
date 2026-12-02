@@ -9,9 +9,12 @@ const METRICS: [string, string, (v: number) => string][] = [
   ["total_return", "總報酬", fmtPct], ["cagr", "年化報酬", fmtPct], ["sharpe", "Sharpe", (v) => fmtNum(v)],
   ["sortino", "Sortino", (v) => fmtNum(v)], ["max_drawdown", "最大回撤", fmtPct], ["trades", "交易數", (v) => fmtNum(v, 0)],
   ["win_rate", "勝率", fmtPct], ["payoff_ratio", "賺賠比", (v) => fmtNum(v)], ["profit_factor", "獲利因子", (v) => fmtNum(v)],
-  ["expectancy_r", "期望值（R）", (v) => fmtNum(v, 3)], ["exposure_mean", "平均曝險", fmtPct],
+  ["expectancy_r", "期望值（平均 R）", (v) => fmtNum(v, 3)], ["aggregate_r", "彙總 R（總損益÷總風險）", (v) => fmtNum(v, 3)], ["exposure_mean", "平均曝險", fmtPct],
   ["total_costs", "總成本", (v) => fmtNum(v, 0)], ["average_holding_days", "平均持有日", (v) => fmtNum(v, 1)],
 ];
+
+const pick = (m: Row) => ({ cagr: fmtPct(m.cagr), sharpe: fmtNum(m.sharpe), max_drawdown: fmtPct(m.max_drawdown),
+  volatility: fmtPct(m.volatility) });
 
 export function Backtests({ id, unseal }: { id: string | null; unseal: boolean }) {
   const list = useApi<Row[]>("/backtests");
@@ -43,9 +46,17 @@ function Detail({ id, unseal }: { id: string; unseal: boolean }) {
       xAxis: { type: "category", data: dates, ...ax }, dataZoom: [{ type: "inside" }] };
     return {
       equity: { ...base, yAxis: { scale: true, ...ax },
-        series: [{ name: "權益", type: "line", data: data.daily.map((d: Row) => d.equity), showSymbol: false,
+        legend: { top: 0, textStyle: { color: p.text } }, grid: { left: 70, right: 20, top: 56, bottom: 30 },
+        series: [{ name: "策略權益", type: "line", data: data.daily.map((d: Row) => d.equity), showSymbol: false,
           lineStyle: { width: 2, color: p.series[0] }, itemStyle: { color: p.series[0] },
-          markArea: { silent: true, data: area } }],
+          markArea: { silent: true, data: area } },
+          ...Object.entries(data.benchmarks ?? {}).map(([name, rows], i) => {
+            const m = new Map((rows as Row[]).map((r) => [r.date, r.equity]));
+            const color = p.series[i === 0 ? 1 : 2];
+            return { name: `${name} 報酬指數（買進持有）`, type: "line", showSymbol: false, connectNulls: true,
+              data: dates.map((d: string) => m.get(d) ?? null), lineStyle: { width: 2, color, type: "dashed" },
+              itemStyle: { color } };
+          })],
         tooltip: { trigger: "axis", valueFormatter: (v: any) => fmtNum(v, 0) } },
       dd: { ...base, yAxis: { ...ax, axisLabel: { color: p.text2, formatter: (v: number) => `${(v * 100).toFixed(0)}%` } },
         series: [{ name: "回撤", type: "line", data: dd, showSymbol: false, areaStyle: { color: p.band },
@@ -69,6 +80,15 @@ function Detail({ id, unseal }: { id: string; unseal: boolean }) {
         <Chart option={opts.dd as any} height={180} />
         <p className="muted">淺色區塊 = Validation；左側為 In-Sample；兩者之間是 40 日禁區（embargo）。</p>
       </div>
+      {Object.keys(data.benchmark_metrics ?? {}).length > 0 && (
+        <div className="card"><h2>與大盤比較（報酬指數買進持有；只作背景）</h2>
+          <Table rows={Object.keys(data.segments).filter((s) => data.metrics[s]).flatMap((s) => [
+            { seg: s, who: "策略", ...pick(data.metrics[s]) },
+            ...Object.entries(data.benchmark_metrics as Record<string, Row>).map(([n, m]) => ({ seg: s, who: `${n} 報酬指數`, ...pick(m[s] ?? {}) })),
+          ])} cols={[["seg", "區段"], ["who", "標的"], ["cagr", "年化報酬", undefined, true], ["sharpe", "Sharpe", undefined, true],
+            ["max_drawdown", "最大回撤", undefined, true], ["volatility", "年化波動", undefined, true]]} />
+          <p className="muted">策略平均曝險遠低於 100%，年化報酬差距部分來自持股比重；Sharpe 與最大回撤是風險調整後的比較。</p>
+        </div>)}
       <div className="card"><h2>績效指標</h2>
         <Table rows={METRICS.map(([k, l, f]) => ({ l, ...Object.fromEntries(segs.map((s) => [s, data.metrics[s][k] == null ? "—" : f(data.metrics[s][k])])) }))}
           cols={[["l", "指標"], ...segs.map((s) => [s, s, undefined, true] as [string, string, undefined, boolean])]} />

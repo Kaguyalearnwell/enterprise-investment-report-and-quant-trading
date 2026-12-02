@@ -17,6 +17,7 @@ export function Stock({ id, date }: { id: string; date: string | null }) {
   const search = useApi<Row[]>(query.length >= 1 ? "/stocks/search" : null, { q: query });
   const ex = useApi<Row>(picked ? `/stocks/${id}/explain` : null, { date: picked ?? "" });
   const fund = useApi<Row>(`/stocks/${id}/fundamentals`);
+  const research = useApi<Row>(`/stocks/${id}/research`);
   const p = palette[useDark() ? "dark" : "light"];
 
   const option = useMemo(() => {
@@ -124,8 +125,54 @@ export function Stock({ id, date }: { id: string; date: string | null }) {
                 </>)}
             </div>
           </div>
+          <Research r={research.data} error={research.error} />
         </>
       )}
     </>
+  );
+}
+
+function Research({ r, error }: { r: Row | null; error: string | null }) {
+  const p = palette[useDark() ? "dark" : "light"];
+  if (!r) return <Loading error={error} />;
+  const v = r.valuation ?? {};
+  const rd = r.reverse_dcf ?? {};
+  const rev: Row[] = r.monthly_revenue ?? [];
+  const ax = { axisLabel: { color: p.text2 }, axisLine: { lineStyle: { color: p.grid } }, splitLine: { lineStyle: { color: p.grid } } };
+  return (
+    <div className="two">
+      <div className="card">
+        <h2>月營收（{r.as_of} 時點可得）</h2>
+        {rev.length === 0 ? <div className="muted">沒有月營收資料。</div> : (
+          <Chart height={260} option={{
+            backgroundColor: "transparent", animation: false, textStyle: { color: p.text },
+            grid: { left: 60, right: 16, top: 16, bottom: 30 },
+            tooltip: { trigger: "axis", formatter: (xs: any) => { const x = rev[xs[0].dataIndex];
+              return `${x.month}<br/>營收 ${fmtNum(x.revenue / 1e8, 1)} 億<br/>年增 ${fmtPct(x.yoy)}<br/>累計年增 ${fmtPct(x.ytd_yoy)}<br/>可取得 ${x.available_from}`; } },
+            xAxis: { type: "category", data: rev.map((x) => x.month), ...ax },
+            yAxis: { ...ax, axisLabel: { color: p.text2, formatter: (x: number) => `${(x / 1e8).toFixed(0)}億` } },
+            series: [{ type: "bar", data: rev.map((x) => x.revenue), barMaxWidth: 14,
+              itemStyle: { color: p.series[0], borderRadius: [4, 4, 0, 0] } }],
+          }} />)}
+        <h2 style={{ marginTop: 12 }}>需要留意的事實（只列正負號，不設門檻）</h2>
+        {(r.facts ?? []).length ? <ul>{r.facts.map((x: string) => <li key={x}>{x}</li>)}</ul> : <div className="muted">無</div>}
+      </div>
+      <div className="card">
+        <h2>估值倍數在自身歷史的位置</h2>
+        <Table rows={[["per", "本益比"], ["pbr", "股價淨值比"], ["dividend_yield", "殖利率(%)"]].map(([k, l]) => ({
+          l, cur: fmtNum(v[k]?.current), med: fmtNum(v[k]?.median),
+          pct: v[k]?.percentile == null ? "歷史不足 3 年" : fmtPct(v[k].percentile, 0) }))}
+          cols={[["l", "倍數"], ["cur", "目前", undefined, true], ["med", "中位數", undefined, true], ["pct", "百分位", undefined, true]]} />
+        <h2 style={{ marginTop: 12 }}>反向 DCF：目前市值隱含的年營收成長</h2>
+        {!rd.available ? <div className="muted">不計算：{rd.reason}</div> : (
+          <>
+            <Table rows={rd.terminal_growth.map((tg: number) => ({ tg: `永續 ${fmtPct(tg, 0)}`,
+              ...Object.fromEntries(rd.discount_rates.map((dr: number) => [String(dr), fmtPct(rd.implied_growth[`${tg}|${dr}`])])) }))}
+              cols={[["tg", ""], ...rd.discount_rates.map((dr: number) => [String(dr), `折現 ${fmtPct(dr, 0)}`, undefined, true] as [string, string, undefined, boolean])]} />
+            <p className="muted">自由現金流率維持 TTM {fmtPct(rd.fcf_margin_ttm)}、{rd.years} 年。折現率與永續成長是假設範圍，不是建議值；不是買賣訊號。</p>
+          </>)}
+        <p className="muted">完整報告：<code>python -m backend.cli research {r.stock_id}</code>。不含評級分數與目標價。</p>
+      </div>
+    </div>
   );
 }

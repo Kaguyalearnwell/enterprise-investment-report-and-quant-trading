@@ -16,6 +16,9 @@ def client(loaded, cfg, tmp_path):
     DataPipeline(loaded, AS_OF).validate(["9999"], tmp_path)
     run = Backtester(loaded, cfg).run(strategy_version_id=vid, entry_version="A", stock_ids=["9999"],
                                       mode="single_stock", start="2014-06-01", end=AS_OF)
+    days = loaded.read_sql("SELECT DISTINCT date FROM daily_prices_raw ORDER BY date").date.tolist()
+    loaded.upsert("benchmark_index", [{"index_id": "TAIEX", "date": x, "value": 100.0 + i, "source": "test",
+                                       "ingested_at": "2026-11-27T00:00:00+00:00"} for i, x in enumerate(days)])
     path = loaded.path
     loaded.close()
     return TestClient(create_app(path)), run["run_id"], vid
@@ -83,3 +86,21 @@ def test_sealed_trades_hide_exits_after_the_cut(client):
         assert t["exit_date"] is None or t["exit_date"] <= b["visible_until"]
         if t["censored"]:
             assert t["pnl"] is None and t["r_multiple"] is None
+
+
+def test_benchmark_curve_is_rebased_and_sealed(client):
+    c, run_id, _ = client
+    b = c.get(f"/api/backtests/{run_id}").json()
+    t = b["benchmarks"]["TAIEX"]
+    assert t[0]["equity"] == b["daily"][0]["equity"]                     # rebased to the starting equity
+    assert t[-1]["date"] <= b["visible_until"]                           # never past the seal
+    assert set(b["benchmark_metrics"]["TAIEX"]) == {"IS", "VALIDATION"}
+    u = c.get(f"/api/backtests/{run_id}", params={"unseal": True}).json()
+    assert u["benchmarks"]["TAIEX"][-1]["date"] > t[-1]["date"]
+
+
+def test_research_endpoint(client):
+    c, _, _ = client
+    r = c.get("/api/stocks/9999/research").json()
+    assert r["stock_id"] == "9999" and "目標價" in "".join(r["not_included"])
+    assert c.get("/api/stocks/0000/research").status_code == 404

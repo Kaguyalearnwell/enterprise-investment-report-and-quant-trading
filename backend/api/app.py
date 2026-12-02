@@ -17,12 +17,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend.backtesting.performance import split_segments
+from backend.backtesting.performance import benchmark_metrics, split_segments
 from backend.data.collectors.downloader import default_as_of
 from backend.config.settings import PROJECT_ROOT, get_settings
 from backend.config.strategy_config import load_config
 from backend.database.db_manager import DatabaseManager
 from backend.database.schema import CONDITION_BITS, ENTRY_BITS
+from backend.research.company_report import build as build_research
 from backend.research.financial_metrics import metrics_as_of
 from backend.strategies.runner import _hash, daily_screen, explain, strategy_params
 
@@ -195,6 +196,16 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         return _clean({"metrics": out, "monthly_revenue": records(rev),
                        "notice": "只使用 as_of 當日已可取得的財報（法定申報期限推定）。"})
 
+    @app.get("/api/stocks/{stock_id}/research")
+    def research(stock_id: str, as_of: str | None = None):
+        d = db()
+        try:
+            return build_research(d, stock_id, as_of or default_as_of())
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+        finally:
+            d.close()
+
     # ---- backtests -----------------------------------------------------------------------------------
     @app.get("/api/backtests")
     def backtests():
@@ -236,10 +247,20 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         metrics: dict = {}
         for r in m.itertuples(index=False):
             metrics.setdefault(r.segment, {})[r.metric] = r.value
+        # buy-and-hold total-return indices rebased to the run's first equity value, cut at the same date
+        bench, bench_metrics = {}, {}
+        if len(daily):
+            idx = d.read_sql("SELECT index_id, date, value FROM benchmark_index WHERE date BETWEEN ? AND ? ORDER BY date",
+                             (daily.date.iloc[0], daily.date.iloc[-1]))
+            base = float(daily.equity.iloc[0])
+            for i, g in idx.groupby("index_id"):
+                bench[i] = [{"date": r.date, "equity": base * r.value / g.value.iloc[0]} for r in g.itertuples()]
+                bench_metrics[i] = {sg: benchmark_metrics(g, *seg[sg]) for sg in visible if sg in seg}
         d.close()
         run_rec = records(run.drop(columns=["params"]))[0] if len(run) else None
         return _clean({"run": run_rec, "segments": seg, "sealed": not unseal, "visible_until": cut,
-                       "daily": records(daily), "trades": records(trades), "metrics": metrics})
+                       "daily": records(daily), "trades": records(trades), "metrics": metrics,
+                       "benchmarks": bench, "benchmark_metrics": bench_metrics})
 
     @app.get("/api/backtests/{run_id}/positions")
     def positions(run_id: str, date: str, unseal: bool = False):
