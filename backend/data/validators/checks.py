@@ -177,6 +177,12 @@ def check_corporate_actions(actions: pd.DataFrame, p: pd.DataFrame, trading_days
     not_td = a[~a["date"].isin(set(trading_days))]
     out.append(_issues(not_td, "corporate_actions", "corporate_actions", "error", "ex_date_not_trading_day", "flag",
                        not_td["action_type"]))
+    if "ex_date_scheduled" in a:      # scheduled on a market-closed day (typhoon): moved to the next trading day
+        moved = a[a["ex_date_scheduled"].notna() & (a["ex_date_scheduled"] != a["date"])]
+        out.append(_issues(moved, "corporate_actions", "corporate_actions", "info", "ex_date_moved_market_closed",
+                           "keep",
+                           moved.apply(lambda r: f"{r.action_type}: scheduled {r.ex_date_scheduled}, effective {r.date}",
+                                       axis=1) if not moved.empty else ""))
     nof = a[a["adjustment_factor"].isna()]
     out.append(_issues(nof, "corporate_actions", "corporate_actions", "warning", "missing_adjustment_factor",
                        "flag", nof["action_type"]))

@@ -22,6 +22,7 @@ import pandas as pd
 from backend.backtesting import performance as pf
 from backend.backtesting.engine import Bar, PortfolioEngine
 from backend.backtesting.execution import CostModel
+from backend.data.normalizers.ex_dates import effective_ex_dates
 from backend.database.db_manager import DatabaseManager, utc_now
 from backend.database.schema import ENTRY_BITS
 
@@ -94,6 +95,8 @@ class Backtester:
         acts = self.db.read_sql(f"""SELECT stock_id, ex_date, action_type, before_price, reference_price
                                     FROM corporate_actions WHERE stock_id IN ({ph}) AND ex_date BETWEEN ? AND ?""",
                                 (*ids, start, end))
+        all_days = self.db.get_trading_days("1990-01-01", "2100-12-31", as_of=end)
+        acts = effective_ex_dates(acts, all_days)      # typhoon closures: event on the next trading day
         actions: dict[str, list[dict]] = {}
         for r in acts.to_dict("records"):
             actions.setdefault(r["ex_date"], []).append(r)

@@ -27,6 +27,7 @@ from backend.data.normalizers.adjustments import adjust_prices
 from backend.data.normalizers.listing import resolve_listing
 from backend.data.normalizers.price_limits import compute_limits
 from backend.data.normalizers.trading_status import infer_status
+from backend.data.normalizers.ex_dates import effective_ex_dates
 from backend.data.normalizers.weekly_prices import build_weekly
 from backend.data.validators import checks
 from backend.data.validators.data_quality import DataQualityValidator
@@ -55,6 +56,7 @@ class DataPipeline:
             raw, act = self._stock_data(sid)
             if raw.empty:
                 continue
+            act = effective_ex_dates(act, days)        # typhoon closures: event on the next trading day
             now = utc_now()
             listing = self._resolve_listing(sid, raw, delist, tpex_seen, now)
             adj = adjust_prices(raw, act, now)

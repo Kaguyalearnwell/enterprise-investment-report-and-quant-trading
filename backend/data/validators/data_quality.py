@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from backend.data.normalizers.ex_dates import effective_ex_dates
 from backend.data.validators import checks
 from backend.database.db_manager import DatabaseManager, utc_now
 
@@ -33,7 +34,7 @@ class DataQualityValidator:
         if stock_ids:
             master = master[master["stock_id"].isin(stock_ids)]
         days = self.db.get_trading_days("1990-01-01", self.as_of, as_of=self.as_of)
-        return prices, actions, master, days
+        return prices, effective_ex_dates(actions, days), master, days
 
     def run(self, stock_ids: Sequence[str] | None = None, run_id: str | None = None,
             extra: Sequence[pd.DataFrame] = ()) -> tuple[str, pd.DataFrame]:
