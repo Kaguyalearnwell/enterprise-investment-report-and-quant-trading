@@ -27,7 +27,12 @@ METRICS = ["revenue_ttm", "revenue_yoy", "gross_margin", "operating_margin", "ne
 
 def quarterly(db: DatabaseManager, stock_id: str, as_of: str) -> pd.DataFrame:
     """One row per period_end with single-quarter flows and period-end balances (point in time)."""
-    st = db.statements_as_of(stock_id, as_of)
+    return quarterly_from_statements(db.statements_as_of(stock_id, as_of))
+
+
+def quarterly_from_statements(st: pd.DataFrame) -> pd.DataFrame:
+    """Statement rows (period_end, statement, item, value[, available_from]) -> one row per period_end.
+    `available` = the date the whole quarter became usable (latest available_from of its rows)."""
     if st.empty:
         return pd.DataFrame()
     wide = st.pivot_table(index="period_end", columns=["statement", "item"], values="value", aggfunc="last")
@@ -50,6 +55,8 @@ def quarterly(db: DatabaseManager, stock_id: str, as_of: str) -> pd.DataFrame:
                  "CashAndCashEquivalents", "LongtermBorrowings", "BondsPayable", "ShorttermBorrowings",
                  "LongtermLiabilitiesCurrentPortion", "EquityAttributableToOwnersOfParent"):
         out[f"b_{item}"] = col("balance", item)
+    if "available_from" in st:
+        out["available"] = st.groupby("period_end")["available_from"].max().reindex(out.index)
     return out
 
 
@@ -74,7 +81,11 @@ def _div(a: float, b: float) -> float:
 
 
 def metrics_as_of(db: DatabaseManager, stock_id: str, as_of: str) -> dict:
-    q = quarterly(db, stock_id, as_of)
+    return metrics_from_quarterly(quarterly(db, stock_id, as_of), stock_id, as_of)
+
+
+def metrics_from_quarterly(q: pd.DataFrame, stock_id: str, as_of: str) -> dict:
+    """q: quarterly() rows already restricted to what was available at `as_of`."""
     out = {"stock_id": stock_id, "as_of": as_of, "latest_period": None}
     if len(q) < 4:
         return {**out, **{m: math.nan for m in METRICS}, "completeness": 0.0, "note": "fewer than 4 published quarters"}
@@ -117,6 +128,8 @@ def metrics_as_of(db: DatabaseManager, stock_id: str, as_of: str) -> dict:
     m["fcf_margin"] = _div(m["fcf_ttm"], rev)
     m["fcf_to_net_income"] = _div(m["fcf_ttm"], ni)
     m["capex_to_revenue"] = _div(m["capex_ttm"], rev)
+    # year-ago TTM gross margin (needs 8 consecutive quarters); not part of METRICS / completeness
+    out["gross_margin_prev_ttm"] = _div(_ttm(prev["q_GrossProfit"]), rev_prev) if prev is not None else math.nan
     vals = [m[k] for k in METRICS]
     out.update(m)
     out["completeness"] = float(np.mean([not (isinstance(v, float) and math.isnan(v)) for v in vals]))

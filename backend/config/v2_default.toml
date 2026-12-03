@@ -48,6 +48,12 @@ max_weight_per_stock = 0.20              # [user 2026-12-03]
 risk_per_trade = 0.01                    # [user original]
 budget = 0.60                            # [doc] 60/40 base allocation; share of total equity
 
+[core]
+# v2-3 pre-registration (user 2026-12-03): at most 5 holdings, equal target weight = core 60% / 5
+max_holdings = 5
+target_weight = 0.12
+max_weight = 0.20                        # trimmed back to 20% at a rebalance
+
 [sleeves.satellite]
 priority = 2
 max_weight_per_stock = 0.15              # [user 2026-12-03]
