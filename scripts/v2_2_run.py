@@ -90,10 +90,11 @@ def main() -> int:
     sigs, feats = build_signals(data, ["S1", "S2", "S2W"], start, end)
     log.info("signals: %s (%.0fs)", {k: sum(len(v) for v in s.values()) for k, s in sigs.items()}, time.time() - t0)
     tilt = dict(zip(data.tilt.date, data.tilt.satellite_budget))
+    mstate = dict(zip(data.tilt.date, data.tilt.state))
 
     def simulate(signals, scenario="base"):
         r = V2PortfolioEngine(cfg, cost_model(cfg, scenario)).run(data.days, data.bars, signals, data.actions,
-                                                                   data.meta, tilt)
+                                                                   data.meta, tilt, mstate)
         return pd.DataFrame(r.trades), pd.DataFrame(r.daily), r.skipped
 
     reg = Registry(db)

@@ -66,3 +66,15 @@ def test_ttm_metrics_match_published_2024_figures(db):
 def test_point_in_time_annual_report_not_visible_before_deadline(db):
     assert metrics_as_of(db, "2330", "2025-03-31")["latest_period"] == "2024-09-30"
     assert metrics_as_of(db, "2330", "2025-04-01")["latest_period"] == "2024-12-31"
+
+
+def test_missing_quarter_never_merges_two_quarters(db):
+    """Regression: with Q2 missing, Q3 single-quarter cash flow used to be YTD(Q3) - YTD(Q1) = Q2 + Q3."""
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM financial_statements WHERE stock_id='2330' AND period_end='2024-06-30'")
+    q = quarterly(db, "2330", "2026-11-27")
+    assert "2024-06-30" not in q.index
+    assert pd.isna(q.loc["2024-09-30", "q_CashFlowsFromOperatingActivities"])
+    assert q.loc["2024-12-31", "q_CashFlowsFromOperatingActivities"] / 1e9 == pytest.approx(1826.2 - 1206.0, abs=0.1)
+    m = metrics_as_of(db, "2330", "2025-04-01")                # last 4 published: Q4-23, Q1, Q3, Q4-24 -> gap
+    assert m["completeness"] == 0.0 and "not consecutive" in m["note"]

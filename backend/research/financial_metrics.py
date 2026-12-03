@@ -41,15 +41,27 @@ def quarterly(db: DatabaseManager, stock_id: str, as_of: str) -> pd.DataFrame:
         out[f"q_{item}"] = col("income", item)
     for item in ("CashFlowsFromOperatingActivities", "PropertyAndPlantAndEquipment"):
         ytd = col("cashflow", item)
-        year = pd.Series(ytd.index.str[:4], index=ytd.index)
-        prev = ytd.groupby(year).shift(1)
+        # single quarter = YTD(q) - YTD(q-1) where q-1 must be EXACTLY the previous quarter end of the same
+        # fiscal year; if it is missing the quarter is NaN (never YTD(Q3) - YTD(Q1) = Q2 + Q3)
+        prev = pd.Series([ytd.get(prev_quarter_end(pe), np.nan) for pe in ytd.index], index=ytd.index)
         first_q = ytd.index.str[5:7] == "03"
-        out[f"q_{item}"] = np.where(first_q, ytd, ytd - prev)        # NaN when the previous quarter is missing
+        out[f"q_{item}"] = np.where(first_q, ytd, ytd - prev)
     for item in ("TotalAssets", "Liabilities", "CurrentAssets", "CurrentLiabilities", "Inventories", "AccountsReceivableNet",
                  "CashAndCashEquivalents", "LongtermBorrowings", "BondsPayable", "ShorttermBorrowings",
                  "LongtermLiabilitiesCurrentPortion", "EquityAttributableToOwnersOfParent"):
         out[f"b_{item}"] = col("balance", item)
     return out
+
+
+def prev_quarter_end(period_end: str) -> str:
+    """'2024-09-30' -> '2024-06-30'; '2024-03-31' -> '2023-12-31'."""
+    p = pd.Period(period_end[:7], freq="M") - 3
+    return (p.to_timestamp(how="end")).strftime("%Y-%m-%d")
+
+
+def consecutive(periods: list[str]) -> bool:
+    """True if every period end is exactly one quarter after the previous one."""
+    return all(prev_quarter_end(b) == a for a, b in zip(periods, periods[1:]))
 
 
 def _ttm(s: pd.Series) -> float:
@@ -66,15 +78,21 @@ def metrics_as_of(db: DatabaseManager, stock_id: str, as_of: str) -> dict:
     out = {"stock_id": stock_id, "as_of": as_of, "latest_period": None}
     if len(q) < 4:
         return {**out, **{m: math.nan for m in METRICS}, "completeness": 0.0, "note": "fewer than 4 published quarters"}
-    # consecutive quarters only: the last 8 period ends must be 3 months apart
+    # consecutive quarters only: TTM needs the last 4 quarter ends 3 months apart, the year-ago TTM the last 8
     out["latest_period"] = q.index[-1]
-    cur, prev = q.iloc[-4:], q.iloc[-8:-4] if len(q) >= 8 else None
+    if not consecutive(list(q.index[-4:])):
+        return {**out, **{m: math.nan for m in METRICS}, "completeness": 0.0,
+                "note": "the last 4 published quarters are not consecutive"}
+    cur = q.iloc[-4:]
+    prev = q.iloc[-8:-4] if len(q) >= 8 and consecutive(list(q.index[-8:])) else None
     rev, rev_prev = _ttm(cur["q_Revenue"]), _ttm(prev["q_Revenue"]) if prev is not None else math.nan
     ni_parent = _ttm(cur["q_EquityAttributableToOwnersOfParent"])
     ni = _ttm(cur["q_IncomeAfterTaxes"])
     cfo = _ttm(cur["q_CashFlowsFromOperatingActivities"])
     capex = _ttm(cur["q_PropertyAndPlantAndEquipment"])            # acquisitions are negative cash flows
-    last, year_ago = q.iloc[-1], q.iloc[-5] if len(q) >= 5 else None
+    last = q.iloc[-1]
+    ya = f"{int(q.index[-1][:4]) - 1}{q.index[-1][4:]}"
+    year_ago = q.loc[ya] if ya in q.index else None
     avg = lambda c: (last[c] + year_ago[c]) / 2 if year_ago is not None else math.nan  # noqa: E731
     debt = sum(x for x in (last.get("b_LongtermBorrowings"), last.get("b_BondsPayable"), last.get("b_ShorttermBorrowings"),
                            last.get("b_LongtermLiabilitiesCurrentPortion")) if x is not None and not math.isnan(x))

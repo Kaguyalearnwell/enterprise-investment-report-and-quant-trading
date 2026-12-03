@@ -147,18 +147,19 @@ def test_trailing_stop_activates_only_after_k_r(v2cfg):
     assert run(legacy, {"1111": b}, {DAYS[1]: [sig(DAYS[1])]}).trades[0]["exit_reason"] == "STOP_TRAIL"
 
 
-def test_drawdown_ladder_halves_then_pauses_the_sleeve(v2cfg):
-    cfg = merge(v2cfg, {"drawdown_ladder": {"pause_bars": 5}, "exits": {"trend_exit_ma": 0}})
-    # a satellite position loses ~13% of the 400,000 satellite base: 1111 drops from 50 to 10 (gap, locked out)
+def test_ladder_pause_in_the_engine_and_the_hwm_is_never_reset(v2cfg):
+    cfg = merge(v2cfg, {"drawdown_ladder": {"cooldown_bars": 5}, "exits": {"trend_exit_ma": 0}})
+    # a satellite position loses ~13% of the 400,000 satellite base: 1111 drops from 50 to 10
     b = flat(50.0, atr=0.4)
     for d in DAYS[3:]:
         b[d] = bar(10.0, 10.2, 9.8, 10.0, atr=0.4)
     res = run(cfg, {"1111": b, "2222": flat(50.0, atr=0.4)},
               {DAYS[1]: [sig(DAYS[1], "1111", atr=0.4)], DAYS[5]: [sig(DAYS[5], "2222", atr=0.4)]})
     daily = pd.DataFrame(res.daily).set_index("date")
-    assert daily.loc[DAYS[3], "satellite_drawdown"] >= 0.12 and daily.loc[DAYS[3], "satellite_risk_mult"] == 0.0
+    assert daily.loc[DAYS[3], "satellite_drawdown"] >= 0.12 and daily.loc[DAYS[3], "satellite_ladder"] == "paused"
     assert res.skipped.get("sleeve_paused:satellite") == 1                      # DAYS[6] entry refused
-    assert daily.loc[DAYS[8], "satellite_risk_mult"] == 1.0                     # pause over, high-water mark reset
+    assert daily.loc[DAYS[9], "satellite_ladder"] == "restart"                  # cooldown over, market not bear
+    assert daily.loc[DAYS[9], "satellite_drawdown"] >= 0.12                     # high-water mark NOT reset
 
 
 # ---- v2-1 fixes (2026-12-03) ------------------------------------------------------------------------
@@ -209,3 +210,50 @@ def test_emerging_board_bars_do_not_warm_up_indicators(v2cfg):
     out = prepare_stock(g, dates[20], v2cfg)
     assert not out.feature_bar.iloc[:20].any() and out.atr_raw.iloc[:20].isna().all()
     assert out.atr_raw.iloc[20:33].isna().all() and pd.notna(out.atr_raw.iloc[33])   # 14 bars from the listing
+
+
+# ---- option B ladder (2026-12-03) --------------------------------------------------------------------
+def ladder(**kw):
+    from backend.v2.ladder import Ladder
+    return Ladder(**{"pause_at": 0.15, "halve_at": 0.10, "recover_below": 0.08, "cooldown": 3,
+                     "repause_drop": 0.05, "hwm": 100.0, **kw})
+
+
+def test_ladder_halves_with_hysteresis():
+    L = ladder()
+    assert L.update(95) == 1.0 and L.update(90) == 0.5            # -10%: half
+    assert L.update(91.5) == 0.5                                   # -8.5%: still half (hysteresis)
+    assert L.update(92.5) == 1.0                                   # -7.5% < 8%: normal
+
+
+def test_ladder_restart_needs_cooldown_and_a_non_bear_market_and_keeps_the_hwm():
+    L = ladder()
+    assert L.update(84) == 0.0                                     # -16%: paused
+    assert [L.update(84, "neutral") for _ in range(2)] == [0.0, 0.0]
+    assert L.update(84, "bear") == 0.0                             # cooldown over but bear: still paused
+    assert L.update(84, "bear") == 0.0
+    assert L.update(84, "neutral") == 0.5 and L.state == "restart"
+    assert L.hwm == 100.0 and L.drawdown(84) == pytest.approx(0.16)
+    assert L.update(90) == 0.5                                     # recovering but no new high: still 0.5
+    assert L.update(100.5) == 1.0                                  # new all-time high: normal
+
+
+def test_ladder_repauses_after_a_further_5pct_drop_from_the_restart():
+    L = ladder()
+    L.update(84)
+    for _ in range(3):
+        L.update(84, "neutral")
+    assert L.state == "restart" and L.restart_nav == 84
+    assert L.update(80.5) == 0.5                                   # -4.2% from the restart NAV
+    assert L.update(79.8) == 0.0 and L.state == "paused"           # -5% from the restart NAV: paused again
+
+
+def test_account_brake_blocks_every_sleeve(v2cfg):
+    cfg = merge(v2cfg, {"drawdown_ladder": {"account_brake": 0.05, "cooldown_bars": 50}, "exits": {"trend_exit_ma": 0},
+                        "sleeves": {"satellite": {"max_weight_per_stock": 0.5, "budget": 0.6}}})
+    b = flat(50.0, atr=0.4)
+    for d in DAYS[3:]:
+        b[d] = bar(10.0, 10.2, 9.8, 10.0, atr=0.4)
+    res = run(cfg, {"1111": b, "2222": flat(50.0, atr=0.4)},
+              {DAYS[1]: [sig(DAYS[1], "1111", atr=0.4)], DAYS[5]: [sig(DAYS[5], "2222", "core", atr=0.4)]})
+    assert res.skipped.get("account_brake") == 1                   # the CORE entry is refused as well

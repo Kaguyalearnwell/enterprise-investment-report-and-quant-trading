@@ -56,7 +56,8 @@ def main() -> int:
                                                "signal_date": r.date, "close": float(f.close[r.date]),
                                                "atr": float(f.atr_raw[r.date])})
     tilt = dict(zip(data.tilt.date, data.tilt.satellite_budget))
-    res = V2PortfolioEngine(cfg, cost_model(cfg, "base")).run(data.days, data.bars, signals, data.actions, data.meta, tilt)
+    res = V2PortfolioEngine(cfg, cost_model(cfg, "base")).run(data.days, data.bars, signals, data.actions, data.meta,
+                                                               tilt, dict(zip(data.tilt.date, data.tilt.state)))
     daily, trades = pd.DataFrame(res.daily), pd.DataFrame(res.trades)
     m = {**pf.equity_metrics(daily), **(pf.trade_metrics(trades[trades.is_closed == 1], daily) if len(trades) else {})}
     print(f"stocks {len(data.bars)} (excluded {sum(len(v) for v in data.excluded.values())}); IS {start} ~ {end}")

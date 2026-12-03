@@ -66,11 +66,21 @@ confirm_weeks = 2
 satellite_budget = { bull = 0.45, neutral = 0.40, bear = 0.15 }   # [doc; neutral 40% confirmed 2026-12-03]
 
 [drawdown_ladder]
-# Per sleeve, on the sleeve's own NAV (base budget x initial capital + its cumulative P&L) [doc]
-halve_at = 0.08                          # new-position risk x0.5
-pause_at = 0.12                          # no new positions
-pause_bars = 20                          # [confirmed 2026-12-03] proxy for "stop and review": after the pause the
-                                         # sleeve's high-water mark is reset to its current NAV
+# Option B (user 2026-12-03, docs/v2_amendments.md #1): drawdown from the ALL-TIME high-water mark, never reset.
+#   halve_at <= dd < pause_at -> new-position size x0.5; back to x1.0 when dd < recover_below
+#   dd >= pause_at -> no new positions; restart at x0.5 only after `cooldown_bars` AND market tilt != bear;
+#   after a restart: x1.0 again only at a new all-time high; paused again if NAV falls `repause_drop` below
+#   the restart-day NAV.
+recover_below = 0.08
+cooldown_bars = 20
+repause_drop = 0.05                      # [user 2026-12-03]
+account_brake = 0.20                     # whole-account drawdown: no new positions in any sleeve
+[drawdown_ladder.core]
+halve_at = 0.10                          # [user 2026-12-03]
+pause_at = 0.15
+[drawdown_ladder.satellite]
+halve_at = 0.08                          # unchanged; the satellite engines are suspended (v2-2 result)
+pause_at = 0.12
 
 [bars]
 trend_ma = 34                            # the one adjusted-close MA the loader puts on every bar;

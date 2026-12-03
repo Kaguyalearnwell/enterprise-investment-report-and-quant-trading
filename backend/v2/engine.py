@@ -11,8 +11,8 @@ New in v2 (docs/v2_redesign_plan.md, user decisions 2026-12-03):
   * minimum position, BOTH conditions, anchored to TOTAL equity: initial risk >= 0.25% of equity and
     notional >= min_notional;
   * slippage max(1 tick, bps), fills capped at the price limits;
-  * drawdown ladder per sleeve on the sleeve's own NAV: halve new risk at 8%, pause new entries at 12%
-    for `pause_bars`, then reset the sleeve's high-water mark (simulation proxy for a review);
+  * drawdown ladder per sleeve plus an account-wide hard brake (backend/v2/ladder.py): drawdown from the
+    all-time high-water mark (never reset), halve / pause / restart only after a cooldown in a non-bear market;
   * trailing stop optionally activated only after +k R (k = 0: from day one, the legacy behaviour).
 Trailing basis is 'adjusted' (user decision C1, carried over).
 """
@@ -28,6 +28,7 @@ import numpy as np
 from backend.backtesting.engine import CASH_EVENTS, SHARE_EVENTS, Bar
 from backend.backtesting.execution import entry_check, is_locked, lot_shares, stop_fill
 from backend.v2.execution import V2CostModel
+from backend.v2.ladder import Ladder
 
 EPS = 1e-9
 SLEEVES = ("core", "satellite")
@@ -66,10 +67,12 @@ class Position:
 @dataclass
 class SleeveState:
     base_capital: float
+    ladder: Ladder
     realized: float = 0.0
-    peak: float = 0.0
-    risk_mult: float = 1.0
-    pause_left: int = 0
+
+    @property
+    def risk_mult(self) -> float:
+        return self.ladder.mult
 
 
 @dataclass
@@ -97,8 +100,7 @@ class V2PortfolioEngine:
             if ex["trend_exit_ma"] not in (0, bar_ma):
                 raise ValueError(f"engine {name}: trend_exit_ma must be 0 or {bar_ma}")
         self.lots_until, self.board_lot = c["whole_lots_until"], c["board_lot"]
-        lad = cfg["drawdown_ladder"]
-        self.halve_at, self.pause_at, self.pause_bars = lad["halve_at"], lad["pause_at"], lad["pause_bars"]
+        self.lad = cfg["drawdown_ladder"]
         self.rank, self.seed = cfg["backtest"]["signal_rank"], cfg["backtest"]["random_seed"]
 
     def exits_for(self, engine: str) -> dict:
@@ -119,16 +121,24 @@ class V2PortfolioEngine:
 
     def run(self, days: Sequence[str], bars: dict[str, dict[str, Bar]], signals: dict[str, list[dict]],
             actions: dict[str, list[dict]], meta: dict[str, dict],
-            satellite_budget: dict[str, float] | None = None) -> V2Result:
+            satellite_budget: dict[str, float] | None = None,
+            market_state: dict[str, str] | None = None) -> V2Result:
         """signals[date] -> [{stock_id, sleeve, engine, signal_date, close, atr, score?}] formed at that close;
         satellite_budget[date] -> share of equity (market tilt); missing -> the sleeve's base budget."""
         res = V2Result()
         skipped = res.skipped
         cash, tid = self.initial, 0
         pos: dict[str, Position] = {}
-        st = {s: SleeveState(base_capital=self.initial * self.sleeves[s]["budget"]) for s in SLEEVES}
-        for s in st.values():
-            s.peak = s.base_capital
+        lad = self.lad
+
+        def ladder(halve_at, pause_at, hwm):
+            return Ladder(pause_at=pause_at, halve_at=halve_at, recover_below=lad["recover_below"],
+                          cooldown=lad["cooldown_bars"], repause_drop=lad["repause_drop"], hwm=hwm)
+        st = {s: SleeveState(self.initial * self.sleeves[s]["budget"],
+                             ladder(lad[s]["halve_at"], lad[s]["pause_at"], self.initial * self.sleeves[s]["budget"]))
+              for s in SLEEVES}
+        account = ladder(None, lad["account_brake"], self.initial)       # hard brake on the whole account
+        mstate = market_state or {}
         pending: list[dict] = []
         prev_equity = self.initial
 
@@ -194,7 +204,10 @@ class V2PortfolioEngine:
                     if sid in pos:
                         bump("already_held")
                         continue
-                    if st[sl].pause_left > 0:
+                    if account.mult == 0:
+                        bump("account_brake")
+                        continue
+                    if st[sl].risk_mult == 0:
                         bump(f"sleeve_paused:{sl}")
                         continue
                     bar = bars.get(sid, {}).get(d)
@@ -218,7 +231,7 @@ class V2PortfolioEngine:
                             return fill, stop, 0, "invalid_stop"
                         e = prev_equity
                         caps = {
-                            "risk_budget": e * cfg_s["risk_per_trade"] * st[sl].risk_mult / per,
+                            "risk_budget": e * cfg_s["risk_per_trade"] * st[sl].risk_mult * account.mult / per,
                             "max_weight": e * cfg_s["max_weight_per_stock"] / fill,
                             "sleeve_budget": max(e * budgets[sl] - sleeve_mv[sl], 0.0) / fill,
                             "max_industry": max(e * self.max_industry - ind_val, 0.0) / fill,
@@ -239,7 +252,7 @@ class V2PortfolioEngine:
                     # minimum risk anchored to TOTAL equity, but never above 80% of today's target risk:
                     # otherwise a reduced target (drawdown ladder) rounded down to whole shares could
                     # fall below the floor on every entry and freeze the sleeve for good
-                    target = prev_equity * cfg_s["risk_per_trade"] * st[sl].risk_mult
+                    target = prev_equity * cfg_s["risk_per_trade"] * st[sl].risk_mult * account.mult
                     min_risk = min(self.min_risk_frac * prev_equity, self.min_risk_vs_target * target)
                     if shares * (fill - stop) < min_risk - EPS:
                         bump(f"below_min_risk:{binding}")
@@ -321,21 +334,14 @@ class V2PortfolioEngine:
             for sl, s in st.items():
                 unreal = sum(p.shares * p.last_price - p.invested + p.dividends for p in pos.values() if p.sleeve == sl)
                 nav = s.base_capital + s.realized + unreal
-                if s.pause_left > 0:
-                    s.pause_left -= 1
-                    if s.pause_left == 0:
-                        s.peak, s.risk_mult = nav, 1.0          # review done: new high-water mark
-                else:
-                    s.peak = max(s.peak, nav)
-                    dd = 1 - nav / s.peak if s.peak > 0 else 0.0
-                    if dd >= self.pause_at:
-                        s.pause_left, s.risk_mult = self.pause_bars, 0.0
-                    else:
-                        s.risk_mult = 0.5 if dd >= self.halve_at else 1.0
+                s.ladder.update(nav, mstate.get(d, "neutral"), d)
                 row[f"{sl}_nav"] = nav
                 row[f"{sl}_mv"] = sum(p.shares * p.last_price for p in pos.values() if p.sleeve == sl)
-                row[f"{sl}_drawdown"] = 1 - nav / s.peak if s.peak > 0 else 0.0
+                row[f"{sl}_drawdown"] = s.ladder.drawdown(nav)
                 row[f"{sl}_risk_mult"] = s.risk_mult
+                row[f"{sl}_ladder"] = s.ladder.state
+            account.update(equity, mstate.get(d, "neutral"), d)
+            row["account_drawdown"], row["account_ladder"] = account.drawdown(equity), account.state
             res.daily.append(row)
             prev_equity = equity
 
