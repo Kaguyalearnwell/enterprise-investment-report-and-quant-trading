@@ -1,0 +1,1219 @@
+{
+ "segments": {
+  "IS": [
+   "2015-01-05",
+   "2022-02-18"
+  ],
+  "VALIDATION": [
+   "2022-04-21",
+   "2024-07-08"
+  ],
+  "OOS": [
+   "2024-09-05",
+   "2026-11-27"
+  ]
+ },
+ "universe": 2075,
+ "excluded": {
+  "FAIL": [
+   "1760",
+   "2633",
+   "2642",
+   "2753",
+   "2897",
+   "4155",
+   "4167",
+   "4583",
+   "4951",
+   "5876",
+   "6465",
+   "6491",
+   "6516",
+   "6526",
+   "6534",
+   "6546",
+   "6561",
+   "6672",
+   "6689",
+   "7705",
+   "8150"
+  ],
+  "no_verdict": []
+ },
+ "tilt_days": {
+  "bull": 1656,
+  "bear": 456,
+  "neutral": 208
+ },
+ "variants": {
+  "S1": {
+   "base": {
+    "IS": {
+     "trades": 299,
+     "win_rate": 0.3511705685618729,
+     "profit_factor": 0.764771135350963,
+     "expectancy_r": -0.10620132614105783,
+     "aggregate_r": -0.17175291138140406,
+     "median_r": -1.0760246770699136,
+     "cagr": -0.03487969304357896,
+     "sharpe": -0.4674832948686871,
+     "max_drawdown": 0.3505567301539043,
+     "exposure_mean": 0.28659718915765475,
+     "total_costs": 86624.24024725
+    },
+    "VALIDATION": {
+     "trades": 72,
+     "win_rate": 0.3888888888888889,
+     "profit_factor": 1.1836414370830328,
+     "expectancy_r": 0.1310492753800239,
+     "aggregate_r": 0.1171960040461263,
+     "median_r": -1.0545827863053732,
+     "cagr": 0.02839965972447045,
+     "sharpe": 0.39926428709515016,
+     "max_drawdown": 0.0798612572930879,
+     "exposure_mean": 0.29237420729796526,
+     "total_costs": 19968.619553000004
+    },
+    "years": {
+     "2015": {
+      "return": -0.06773645799999961,
+      "max_drawdown": 0.14103182368818357
+     },
+     "2016": {
+      "return": -0.1088087069934287,
+      "max_drawdown": 0.11882956717573823
+     },
+     "2017": {
+      "return": 0.019323756182141993,
+      "max_drawdown": 0.0504422008708969
+     },
+     "2018": {
+      "return": -0.11887997111475346,
+      "max_drawdown": 0.1259126643218038
+     },
+     "2019": {
+      "return": 0.032903386177945526,
+      "max_drawdown": 0.04529863581810112
+     },
+     "2020": {
+      "return": -0.008566162695116786,
+      "max_drawdown": 0.0932962711608808
+     },
+     "2021": {
+      "return": 0.02740561742154446,
+      "max_drawdown": 0.10763152469613213
+     },
+     "2022": {
+      "return": -0.0081271619323523,
+      "max_drawdown": 0.04500023714868073
+     },
+     "2023": {
+      "return": 0.04037456069096845,
+      "max_drawdown": 0.0798612572930879
+     },
+     "2024": {
+      "return": 0.02557416505382304,
+      "max_drawdown": 0.06718293464068748
+     }
+    }
+   },
+   "stress": {
+    "IS": {
+     "trades": 323,
+     "win_rate": 0.33126934984520123,
+     "profit_factor": 0.8649241643134316,
+     "expectancy_r": -0.050158913281340846,
+     "aggregate_r": -0.10141013685994943,
+     "median_r": -1.0943457266311518,
+     "cagr": -0.020635544639293846,
+     "sharpe": -0.22835795737325262,
+     "max_drawdown": 0.2635129313589135,
+     "exposure_mean": 0.29524028781641953,
+     "total_costs": 97736.5245885
+    },
+    "VALIDATION": {
+     "trades": 89,
+     "win_rate": 0.449438202247191,
+     "profit_factor": 1.5475405283265302,
+     "expectancy_r": 0.27027045225736906,
+     "aggregate_r": 0.29783919944923404,
+     "median_r": -0.42560758910775087,
+     "cagr": 0.06951059846162644,
+     "sharpe": 0.8468421930618495,
+     "max_drawdown": 0.08753595910085155,
+     "exposure_mean": 0.31378309922304926,
+     "total_costs": 25702.60520975
+    },
+    "years": {
+     "2015": {
+      "return": -0.07858057475000024,
+      "max_drawdown": 0.1443945228064849
+     },
+     "2016": {
+      "return": -0.11197372626695667,
+      "max_drawdown": 0.141639722666973
+     },
+     "2017": {
+      "return": 0.07291541180856487,
+      "max_drawdown": 0.04807693535813495
+     },
+     "2018": {
+      "return": -0.08376971473623729,
+      "max_drawdown": 0.0975330233306454
+     },
+     "2019": {
+      "return": 0.06933220627324976,
+      "max_drawdown": 0.049379891318869995
+     },
+     "2020": {
+      "return": 0.03269592448841463,
+      "max_drawdown": 0.09423913058196987
+     },
+     "2021": {
+      "return": 0.02496818167683723,
+      "max_drawdown": 0.12288173869960684
+     },
+     "2022": {
+      "return": -0.11697281240444568,
+      "max_drawdown": 0.13508724686252271
+     },
+     "2023": {
+      "return": 0.1515085050899192,
+      "max_drawdown": 0.08753595910085155
+     },
+     "2024": {
+      "return": 0.03340005459478501,
+      "max_drawdown": 0.054265382580282906
+     }
+    }
+   },
+   "low_fee": {
+    "IS": {
+     "trades": 339,
+     "win_rate": 0.35693215339233036,
+     "profit_factor": 0.91304674195911,
+     "expectancy_r": -0.0275460195388454,
+     "aggregate_r": -0.060719589199897964,
+     "median_r": -1.0670867180623753,
+     "cagr": -0.01238595868754433,
+     "sharpe": -0.09929493979994543,
+     "max_drawdown": 0.2269929714078479,
+     "exposure_mean": 0.31600612074628875,
+     "total_costs": 84564.66576065001
+    },
+    "VALIDATION": {
+     "trades": 98,
+     "win_rate": 0.4897959183673469,
+     "profit_factor": 1.6792416690029803,
+     "expectancy_r": 0.37216408825098457,
+     "aggregate_r": 0.3612786548349296,
+     "median_r": -0.02097341958373398,
+     "cagr": 0.11488474629553758,
+     "sharpe": 1.3114982051418926,
+     "max_drawdown": 0.11004414440233656,
+     "exposure_mean": 0.32661039698708766,
+     "total_costs": 27077.57072095
+    },
+    "years": {
+     "2015": {
+      "return": -0.049404137149999805,
+      "max_drawdown": 0.1263547167210224
+     },
+     "2016": {
+      "return": -0.09505604475560914,
+      "max_drawdown": 0.10053061721349976
+     },
+     "2017": {
+      "return": 0.11709691448307535,
+      "max_drawdown": 0.06801603103190845
+     },
+     "2018": {
+      "return": -0.05534222002106104,
+      "max_drawdown": 0.10928285635968837
+     },
+     "2019": {
+      "return": -0.0004199845360886023,
+      "max_drawdown": 0.06858057355693647
+     },
+     "2020": {
+      "return": -0.020500944832591683,
+      "max_drawdown": 0.09788442072578629
+     },
+     "2021": {
+      "return": 0.08335846848268091,
+      "max_drawdown": 0.10177648558766039
+     },
+     "2022": {
+      "return": -0.07260666526256454,
+      "max_drawdown": 0.11129684653375516
+     },
+     "2023": {
+      "return": 0.21208302484366381,
+      "max_drawdown": 0.09430079458586138
+     },
+     "2024": {
+      "return": 0.033043338382241716,
+      "max_drawdown": 0.053025766032244404
+     }
+    }
+   }
+  },
+  "S2": {
+   "base": {
+    "IS": {
+     "trades": 417,
+     "win_rate": 0.33093525179856115,
+     "profit_factor": 0.9866204664857382,
+     "expectancy_r": -0.01670469554835096,
+     "aggregate_r": -0.008319507751823295,
+     "median_r": -0.8608338316131618,
+     "cagr": -0.002575901534387026,
+     "sharpe": 0.020854557476177604,
+     "max_drawdown": 0.1793226889731232,
+     "exposure_mean": 0.3163752916361993,
+     "total_costs": 128938.66519064915
+    },
+    "VALIDATION": {
+     "trades": 112,
+     "win_rate": 0.3125,
+     "profit_factor": 1.016430297256449,
+     "expectancy_r": -0.034637013772943356,
+     "aggregate_r": 0.010436965176863981,
+     "median_r": -0.8958782841516688,
+     "cagr": 0.009864483631006449,
+     "sharpe": 0.1530972011272999,
+     "max_drawdown": 0.14765496259797795,
+     "exposure_mean": 0.3048469330715967,
+     "total_costs": 30225.212390490393
+    },
+    "years": {
+     "2015": {
+      "return": -0.013308374999999928,
+      "max_drawdown": 0.09631241231950771
+     },
+     "2016": {
+      "return": 0.0034153729321788617,
+      "max_drawdown": 0.07840839534737742
+     },
+     "2017": {
+      "return": 0.10622224966007021,
+      "max_drawdown": 0.05748047608179041
+     },
+     "2018": {
+      "return": -0.06338181918356744,
+      "max_drawdown": 0.11027295005746984
+     },
+     "2019": {
+      "return": 0.0146665736348639,
+      "max_drawdown": 0.06694569097290293
+     },
+     "2020": {
+      "return": 0.011188798504623287,
+      "max_drawdown": 0.11101527332977135
+     },
+     "2021": {
+      "return": -0.01623436357044039,
+      "max_drawdown": 0.1396069820257323
+     },
+     "2022": {
+      "return": -0.21408448340281205,
+      "max_drawdown": 0.215233979340562
+     },
+     "2023": {
+      "return": 0.14240597901961216,
+      "max_drawdown": 0.07236444270561249
+     },
+     "2024": {
+      "return": 0.022418568072386735,
+      "max_drawdown": 0.042844530076896814
+     }
+    }
+   },
+   "stress": {
+    "IS": {
+     "trades": 370,
+     "win_rate": 0.2810810810810811,
+     "profit_factor": 0.7606265211679978,
+     "expectancy_r": -0.14662653320952113,
+     "aggregate_r": -0.16226387631991393,
+     "median_r": -1.0380834347559338,
+     "cagr": -0.04297828180757168,
+     "sharpe": -0.46070727959840285,
+     "max_drawdown": 0.27358781631243645,
+     "exposure_mean": 0.280647743477003,
+     "total_costs": 101988.74990277782
+    },
+    "VALIDATION": {
+     "trades": 65,
+     "win_rate": 0.2923076923076923,
+     "profit_factor": 0.6705708813857871,
+     "expectancy_r": -0.29156208693299107,
+     "aggregate_r": -0.21310281007854548,
+     "median_r": -0.9204179660720723,
+     "cagr": -0.04597592690590502,
+     "sharpe": -0.6315339424787225,
+     "max_drawdown": 0.11850179428608076,
+     "exposure_mean": 0.21370960726221436,
+     "total_costs": 17173.655118153787
+    },
+    "years": {
+     "2015": {
+      "return": -0.07823037449999948,
+      "max_drawdown": 0.1245074540445702
+     },
+     "2016": {
+      "return": -0.09148269483850435,
+      "max_drawdown": 0.10725827117848741
+     },
+     "2017": {
+      "return": 0.11540494204082674,
+      "max_drawdown": 0.09349710083540896
+     },
+     "2018": {
+      "return": -0.11714827171218256,
+      "max_drawdown": 0.14183620200000024
+     },
+     "2019": {
+      "return": 0.008077772270361328,
+      "max_drawdown": 0.0684986846185407
+     },
+     "2020": {
+      "return": -0.012791171327298123,
+      "max_drawdown": 0.09115444994610966
+     },
+     "2021": {
+      "return": -0.07391342613216112,
+      "max_drawdown": 0.09922483366376578
+     },
+     "2022": {
+      "return": -0.1353613092781787,
+      "max_drawdown": 0.1353613092781787
+     },
+     "2023": {
+      "return": -0.025621294372756065,
+      "max_drawdown": 0.057448109016372095
+     },
+     "2024": {
+      "return": -0.004030568532583434,
+      "max_drawdown": 0.06888821603707318
+     }
+    }
+   },
+   "low_fee": {
+    "IS": {
+     "trades": 400,
+     "win_rate": 0.3325,
+     "profit_factor": 0.9968198496063341,
+     "expectancy_r": -0.03344666645870378,
+     "aggregate_r": -0.001923980166215371,
+     "median_r": -0.7492062410509777,
+     "cagr": -0.000559789448479231,
+     "sharpe": 0.04106580284507785,
+     "max_drawdown": 0.18485622908525312,
+     "exposure_mean": 0.31449321577325545,
+     "total_costs": 101863.81393195147
+    },
+    "VALIDATION": {
+     "trades": 107,
+     "win_rate": 0.42990654205607476,
+     "profit_factor": 1.558632153359317,
+     "expectancy_r": 0.2938421857381134,
+     "aggregate_r": 0.29204496962177806,
+     "median_r": -0.43168667642938824,
+     "cagr": 0.09679479149733372,
+     "sharpe": 1.0314822867934896,
+     "max_drawdown": 0.08501416491395353,
+     "exposure_mean": 0.3187127408651582,
+     "total_costs": 26947.51253770366
+    },
+    "years": {
+     "2015": {
+      "return": -0.03876047360000012,
+      "max_drawdown": 0.11015465164361105
+     },
+     "2016": {
+      "return": -0.001299325964392417,
+      "max_drawdown": 0.08697709494490224
+     },
+     "2017": {
+      "return": 0.14538246085367046,
+      "max_drawdown": 0.05516949919989367
+     },
+     "2018": {
+      "return": -0.09574792241513341,
+      "max_drawdown": 0.1126480028984902
+     },
+     "2019": {
+      "return": 0.018848880660086387,
+      "max_drawdown": 0.060655026619740204
+     },
+     "2020": {
+      "return": 0.031991510291664804,
+      "max_drawdown": 0.10468201645475494
+     },
+     "2021": {
+      "return": -0.016458665127104255,
+      "max_drawdown": 0.15167200877905507
+     },
+     "2022": {
+      "return": -0.14964878261522507,
+      "max_drawdown": 0.1557965048273624
+     },
+     "2023": {
+      "return": 0.2591299778513856,
+      "max_drawdown": 0.07778950064277546
+     },
+     "2024": {
+      "return": 0.053905929538334396,
+      "max_drawdown": 0.04599168150947375
+     }
+    }
+   }
+  },
+  "S1+S2": {
+   "base": {
+    "IS": {
+     "trades": 367,
+     "win_rate": 0.3024523160762943,
+     "profit_factor": 0.80274462666347,
+     "expectancy_r": -0.12041806665999912,
+     "aggregate_r": -0.13879765090601195,
+     "median_r": -1.0643896412102105,
+     "cagr": -0.030700060380576488,
+     "sharpe": -0.33315809798720786,
+     "max_drawdown": 0.26766313212969417,
+     "exposure_mean": 0.31952442757253485,
+     "total_costs": 98458.77829075
+    },
+    "VALIDATION": {
+     "trades": 83,
+     "win_rate": 0.3855421686746988,
+     "profit_factor": 1.236110623002614,
+     "expectancy_r": 0.3700463560733306,
+     "aggregate_r": 0.15353584992507943,
+     "median_r": -1.0579699120731623,
+     "cagr": 0.04245597779648014,
+     "sharpe": 0.5605024649486386,
+     "max_drawdown": 0.061809845317870815,
+     "exposure_mean": 0.29014829519490826,
+     "total_costs": 22100.807248
+    },
+    "years": {
+     "2015": {
+      "return": -0.03460581275000019,
+      "max_drawdown": 0.07334515773089156
+     },
+     "2016": {
+      "return": -0.09194103694336586,
+      "max_drawdown": 0.09857186788384831
+     },
+     "2017": {
+      "return": -0.020429026365067715,
+      "max_drawdown": 0.10055176070151983
+     },
+     "2018": {
+      "return": -0.07686108488618648,
+      "max_drawdown": 0.12002311823372158
+     },
+     "2019": {
+      "return": 0.041505983185233575,
+      "max_drawdown": 0.05802176316122376
+     },
+     "2020": {
+      "return": 0.08386353049058481,
+      "max_drawdown": 0.08361333398303783
+     },
+     "2021": {
+      "return": -0.10403868086564494,
+      "max_drawdown": 0.1186275191518199
+     },
+     "2022": {
+      "return": -0.08455999209315734,
+      "max_drawdown": 0.09761733436832054
+     },
+     "2023": {
+      "return": 0.06554991112442332,
+      "max_drawdown": 0.05562278353220651
+     },
+     "2024": {
+      "return": 0.06786552889407882,
+      "max_drawdown": 0.061809845317870815
+     }
+    }
+   },
+   "stress": {
+    "IS": {
+     "trades": 407,
+     "win_rate": 0.3144963144963145,
+     "profit_factor": 0.9593201832893353,
+     "expectancy_r": -0.003176459811595574,
+     "aggregate_r": -0.02878058243369512,
+     "median_r": -1.0691590314833335,
+     "cagr": -0.00571677410858018,
+     "sharpe": -0.01852733451949188,
+     "max_drawdown": 0.21770393787551146,
+     "exposure_mean": 0.3093099735809022,
+     "total_costs": 116385.45677072853
+    },
+    "VALIDATION": {
+     "trades": 117,
+     "win_rate": 0.452991452991453,
+     "profit_factor": 1.8202269833658928,
+     "expectancy_r": 0.4875732808892615,
+     "aggregate_r": 0.4558194096898375,
+     "median_r": -0.24599452352279927,
+     "cagr": 0.13610076419488792,
+     "sharpe": 1.3051027097949652,
+     "max_drawdown": 0.07493871331146174,
+     "exposure_mean": 0.33655196224365447,
+     "total_costs": 34985.67075625
+    },
+    "years": {
+     "2015": {
+      "return": -0.09015000574999976,
+      "max_drawdown": 0.1176940493043509
+     },
+     "2016": {
+      "return": -0.0351120381951906,
+      "max_drawdown": 0.08022692937806264
+     },
+     "2017": {
+      "return": 0.012430024075270385,
+      "max_drawdown": 0.1019238080892938
+     },
+     "2018": {
+      "return": -0.01787364570047767,
+      "max_drawdown": 0.10491843915337107
+     },
+     "2019": {
+      "return": 0.03345864207667382,
+      "max_drawdown": 0.06605010682991996
+     },
+     "2020": {
+      "return": 0.13806713945838833,
+      "max_drawdown": 0.09888068593651611
+     },
+     "2021": {
+      "return": -0.004967880368347832,
+      "max_drawdown": 0.12390749358732112
+     },
+     "2022": {
+      "return": -0.11215999310069735,
+      "max_drawdown": 0.1543059052652379
+     },
+     "2023": {
+      "return": 0.2656189866656391,
+      "max_drawdown": 0.047586255316730774
+     },
+     "2024": {
+      "return": 0.032572203094101804,
+      "max_drawdown": 0.07493871331146174
+     }
+    }
+   },
+   "low_fee": {
+    "IS": {
+     "trades": 380,
+     "win_rate": 0.28421052631578947,
+     "profit_factor": 0.7867072835106644,
+     "expectancy_r": -0.14266940851269136,
+     "aggregate_r": -0.1574292973954267,
+     "median_r": -1.0631347352264635,
+     "cagr": -0.038340668879268014,
+     "sharpe": -0.4017325404543456,
+     "max_drawdown": 0.29551289003697767,
+     "exposure_mean": 0.3012993884036545,
+     "total_costs": 87518.38954724942
+    },
+    "VALIDATION": {
+     "trades": 79,
+     "win_rate": 0.31645569620253167,
+     "profit_factor": 0.9351258033314439,
+     "expectancy_r": -0.02034916429590152,
+     "aggregate_r": -0.0422106195211436,
+     "median_r": -1.0502707381145946,
+     "cagr": -0.013475898675986087,
+     "sharpe": -0.12561516661179786,
+     "max_drawdown": 0.08991212360099987,
+     "exposure_mean": 0.264832534166991,
+     "total_costs": 16958.7048899
+    },
+    "years": {
+     "2015": {
+      "return": -0.03200170000000069,
+      "max_drawdown": 0.0722556237535893
+     },
+     "2016": {
+      "return": -0.0814185652114564,
+      "max_drawdown": 0.09284793197379582
+     },
+     "2017": {
+      "return": 0.09753309279862354,
+      "max_drawdown": 0.06449137736472765
+     },
+     "2018": {
+      "return": -0.14641513994290234,
+      "max_drawdown": 0.1549873725084806
+     },
+     "2019": {
+      "return": 0.08342999853628252,
+      "max_drawdown": 0.04513831190880535
+     },
+     "2020": {
+      "return": -0.036373107205044386,
+      "max_drawdown": 0.10970039062260895
+     },
+     "2021": {
+      "return": -0.12637094623853695,
+      "max_drawdown": 0.13574544732403804
+     },
+     "2022": {
+      "return": -0.0662431611157922,
+      "max_drawdown": 0.09156478259158707
+     },
+     "2023": {
+      "return": 0.02190438162690045,
+      "max_drawdown": 0.06088723376810912
+     },
+     "2024": {
+      "return": -0.03510458478410827,
+      "max_drawdown": 0.08460139931517163
+     }
+    }
+   }
+  },
+  "S2W": {
+   "base": {
+    "IS": {
+     "trades": 422,
+     "win_rate": 0.3815165876777251,
+     "profit_factor": 1.2641435769554552,
+     "expectancy_r": 0.17463824455099244,
+     "aggregate_r": 0.15638896157875293,
+     "median_r": -0.6980048862277897,
+     "cagr": 0.044730700630142506,
+     "sharpe": 0.4907908530782603,
+     "max_drawdown": 0.1722332405598508,
+     "exposure_mean": 0.31959119874453357,
+     "total_costs": 140072.51131039517
+    },
+    "VALIDATION": {
+     "trades": 118,
+     "win_rate": 0.4067796610169492,
+     "profit_factor": 1.533125424572411,
+     "expectancy_r": 0.270383391466442,
+     "aggregate_r": 0.2798276418011419,
+     "median_r": -0.5377195988337189,
+     "cagr": 0.10297848896414963,
+     "sharpe": 0.9665639238778045,
+     "max_drawdown": 0.12417872910442207,
+     "exposure_mean": 0.32721472184879946,
+     "total_costs": 48498.19356449999
+    },
+    "years": {
+     "2015": {
+      "return": 0.006264466499999788,
+      "max_drawdown": 0.09636109859169029
+     },
+     "2016": {
+      "return": 0.007943429220055753,
+      "max_drawdown": 0.07708429475498069
+     },
+     "2017": {
+      "return": 0.09776135962145793,
+      "max_drawdown": 0.05286275769516602
+     },
+     "2018": {
+      "return": -0.026853026881157094,
+      "max_drawdown": 0.08274511570200827
+     },
+     "2019": {
+      "return": 0.007611391810277368,
+      "max_drawdown": 0.0503290751672032
+     },
+     "2020": {
+      "return": 0.28810506004322556,
+      "max_drawdown": 0.06570092563537555
+     },
+     "2021": {
+      "return": -0.012520979603408477,
+      "max_drawdown": 0.1722332405598508
+     },
+     "2022": {
+      "return": -0.04832688446454714,
+      "max_drawdown": 0.08582605890516926
+     },
+     "2023": {
+      "return": 0.05582020352413419,
+      "max_drawdown": 0.12417872910442207
+     },
+     "2024": {
+      "return": 0.16776554885910389,
+      "max_drawdown": 0.07312094226616128
+     }
+    }
+   },
+   "stress": {
+    "IS": {
+     "trades": 409,
+     "win_rate": 0.33251833740831294,
+     "profit_factor": 0.9985718041121691,
+     "expectancy_r": 0.03776195019680943,
+     "aggregate_r": -0.0009180050500093876,
+     "median_r": -0.8288010083249404,
+     "cagr": -0.00028256896363187956,
+     "sharpe": 0.047406796028696095,
+     "max_drawdown": 0.16830778751494757,
+     "exposure_mean": 0.30475455026266457,
+     "total_costs": 127047.2183450035
+    },
+    "VALIDATION": {
+     "trades": 107,
+     "win_rate": 0.3644859813084112,
+     "profit_factor": 1.479402213453375,
+     "expectancy_r": 0.27404560646418985,
+     "aggregate_r": 0.2657694113548556,
+     "median_r": -0.49421004253765644,
+     "cagr": 0.12540469607320914,
+     "sharpe": 1.2395955638920635,
+     "max_drawdown": 0.06980610223145955,
+     "exposure_mean": 0.3073968974313008,
+     "total_costs": 31430.57713425
+    },
+    "years": {
+     "2015": {
+      "return": 0.007298906500000424,
+      "max_drawdown": 0.10087021908438587
+     },
+     "2016": {
+      "return": -0.006389618959364296,
+      "max_drawdown": 0.07732074525906574
+     },
+     "2017": {
+      "return": 0.07789837693961332,
+      "max_drawdown": 0.06431472114130021
+     },
+     "2018": {
+      "return": -0.06315380197109333,
+      "max_drawdown": 0.07544254822195784
+     },
+     "2019": {
+      "return": 0.03404255930625277,
+      "max_drawdown": 0.06469545881751904
+     },
+     "2020": {
+      "return": -0.04582286726665352,
+      "max_drawdown": 0.1298706784581516
+     },
+     "2021": {
+      "return": 0.021964128449995846,
+      "max_drawdown": 0.1441960161230207
+     },
+     "2022": {
+      "return": -0.12252822903423699,
+      "max_drawdown": 0.13489347232538773
+     },
+     "2023": {
+      "return": 0.06962390212364777,
+      "max_drawdown": 0.06980610223145955
+     },
+     "2024": {
+      "return": 0.25922262874329083,
+      "max_drawdown": 0.029819458890212314
+     }
+    }
+   },
+   "low_fee": {
+    "IS": {
+     "trades": 424,
+     "win_rate": 0.38207547169811323,
+     "profit_factor": 1.2963499383983745,
+     "expectancy_r": 0.19084310942096475,
+     "aggregate_r": 0.17196381995749005,
+     "median_r": -0.5989871140855405,
+     "cagr": 0.049926644836133294,
+     "sharpe": 0.5412582091793533,
+     "max_drawdown": 0.17094098913671307,
+     "exposure_mean": 0.3221342498044475,
+     "total_costs": 115423.5855665284
+    },
+    "VALIDATION": {
+     "trades": 124,
+     "win_rate": 0.41935483870967744,
+     "profit_factor": 1.6326472665160423,
+     "expectancy_r": 0.31046478601533484,
+     "aggregate_r": 0.32328095303535337,
+     "median_r": -0.42660609490693513,
+     "cagr": 0.13689370184633098,
+     "sharpe": 1.2037361250753162,
+     "max_drawdown": 0.12969953306198323,
+     "exposure_mean": 0.32457296505755423,
+     "total_costs": 43236.037872500005
+    },
+    "years": {
+     "2015": {
+      "return": -0.002322039649999885,
+      "max_drawdown": 0.11349467404818758
+     },
+     "2016": {
+      "return": 0.0033408487221426864,
+      "max_drawdown": 0.07662983868139439
+     },
+     "2017": {
+      "return": 0.1709100354611186,
+      "max_drawdown": 0.05424606019293443
+     },
+     "2018": {
+      "return": -0.04101013224402006,
+      "max_drawdown": 0.08849200452139538
+     },
+     "2019": {
+      "return": 0.009700120257745803,
+      "max_drawdown": 0.05601604886494049
+     },
+     "2020": {
+      "return": 0.23219174481520066,
+      "max_drawdown": 0.07145023026685948
+     },
+     "2021": {
+      "return": 0.02920670703072381,
+      "max_drawdown": 0.17094098913671307
+     },
+     "2022": {
+      "return": -0.04221578538763682,
+      "max_drawdown": 0.10612180144078309
+     },
+     "2023": {
+      "return": 0.04347814528004479,
+      "max_drawdown": 0.12969953306198323
+     },
+     "2024": {
+      "return": 0.25639873250223166,
+      "max_drawdown": 0.05699470989737365
+     }
+    }
+   }
+  }
+ },
+ "skipped": {
+  "S1": {
+   "size_zero:risk_budget": 218,
+   "filled:satellite:max_weight": 35,
+   "filled:satellite:max_industry": 4,
+   "filled:satellite:risk_budget": 211,
+   "below_min_risk:max_industry": 22,
+   "filled:satellite:sleeve_budget": 134,
+   "size_zero:sleeve_budget": 5091,
+   "below_min_risk:sleeve_budget": 1587,
+   "sleeve_paused:satellite": 5039,
+   "gap_above_chase_limit": 72,
+   "below_min_risk:risk_budget": 13,
+   "limit_up_open": 5,
+   "below_min_notional:sleeve_budget": 113,
+   "size_zero:max_industry": 38,
+   "no_price_on_entry_day": 1,
+   "size_zero:max_weight": 5,
+   "below_min_notional:risk_budget": 30,
+   "below_min_risk:max_weight": 2,
+   "below_min_risk:max_open_risk": 185,
+   "below_min_notional:max_open_risk": 12,
+   "filled:satellite:max_open_risk": 3,
+   "size_zero:max_open_risk": 131
+  },
+  "S2": {
+   "filled:satellite:risk_budget": 289,
+   "filled:satellite:max_industry": 7,
+   "filled:satellite:sleeve_budget": 230,
+   "size_zero:sleeve_budget": 8609,
+   "below_min_risk:sleeve_budget": 2140,
+   "size_zero:max_industry": 42,
+   "gap_above_chase_limit": 630,
+   "below_min_risk:max_industry": 19,
+   "limit_up_open": 94,
+   "size_zero:risk_budget": 241,
+   "below_min_risk:risk_budget": 15,
+   "filled:satellite:max_weight": 22,
+   "sleeve_paused:satellite": 2325,
+   "below_min_notional:sleeve_budget": 64,
+   "below_min_notional:risk_budget": 12,
+   "no_price_on_entry_day": 4,
+   "below_min_risk:max_weight": 1,
+   "size_zero:max_weight": 1,
+   "size_zero:max_open_risk": 29,
+   "filled:satellite:max_open_risk": 2,
+   "below_min_risk:max_open_risk": 61
+  },
+  "S1+S2": {
+   "filled:satellite:max_weight": 28,
+   "filled:satellite:risk_budget": 240,
+   "size_zero:sleeve_budget": 14255,
+   "filled:satellite:sleeve_budget": 189,
+   "below_min_risk:sleeve_budget": 4025,
+   "gap_above_chase_limit": 673,
+   "size_zero:risk_budget": 326,
+   "limit_up_open": 101,
+   "sleeve_paused:satellite": 7722,
+   "below_min_risk:risk_budget": 8,
+   "below_min_risk:max_industry": 4,
+   "below_min_notional:sleeve_budget": 100,
+   "size_zero:max_weight": 6,
+   "below_min_notional:risk_budget": 26,
+   "no_price_on_entry_day": 4,
+   "filled:satellite:max_industry": 4,
+   "size_zero:max_industry": 45,
+   "below_min_risk:max_weight": 5,
+   "filled:satellite:max_open_risk": 4,
+   "size_zero:max_open_risk": 140,
+   "below_min_risk:max_open_risk": 25,
+   "below_min_notional:max_open_risk": 11,
+   "stop_locked_limit_down": 1
+  },
+  "S2W": {
+   "filled:satellite:risk_budget": 276,
+   "size_zero:risk_budget": 278,
+   "filled:satellite:max_weight": 19,
+   "size_zero:sleeve_budget": 5862,
+   "below_min_risk:sleeve_budget": 1634,
+   "gap_above_chase_limit": 524,
+   "size_zero:max_industry": 47,
+   "below_min_risk:risk_budget": 11,
+   "below_min_risk:max_weight": 3,
+   "filled:satellite:sleeve_budget": 255,
+   "filled:satellite:max_industry": 9,
+   "sleeve_paused:satellite": 503,
+   "limit_up_open": 81,
+   "below_min_risk:max_industry": 42,
+   "no_price_on_entry_day": 2,
+   "below_min_notional:risk_budget": 3,
+   "stop_locked_limit_down": 5,
+   "below_min_notional:sleeve_budget": 6,
+   "exit_deferred_limit_down": 1,
+   "below_min_risk:max_open_risk": 23,
+   "size_zero:max_open_risk": 12
+  }
+ },
+ "random": {
+  "S1": {
+   "IS": {
+    "aggregate_r": {
+     "strategy": -0.17175291138140406,
+     "random_median": -0.0948026377570671,
+     "random_p05": -0.2590448416043804,
+     "random_p95": 0.08843039615786946,
+     "p_value_one_sided": 0.746268656716418
+    },
+    "sharpe": {
+     "strategy": -0.4674832948686871,
+     "random_median": -0.2056110974003805,
+     "random_p05": -0.676310429810034,
+     "random_p95": 0.29544704092497726,
+     "p_value_one_sided": 0.7860696517412935
+    },
+    "cagr": {
+     "strategy": -0.03487969304357896,
+     "random_median": -0.018946365746213056,
+     "random_p05": -0.048690308959390596,
+     "random_p95": 0.021202282491218784,
+     "p_value_one_sided": 0.7611940298507462
+    },
+    "max_drawdown": {
+     "strategy": 0.3505567301539043,
+     "random_median": 0.2459578576243885,
+     "random_p05": 0.15767655972507627,
+     "random_p95": 0.35427995835075043,
+     "p_value_one_sided": 0.9353233830845771
+    }
+   },
+   "VALIDATION": {
+    "aggregate_r": {
+     "strategy": 0.1171960040461263,
+     "random_median": 0.1093689007405854,
+     "random_p05": -0.24530759895971915,
+     "random_p95": 0.5682390463361349,
+     "p_value_one_sided": 0.4925373134328358
+    },
+    "sharpe": {
+     "strategy": 0.39926428709515016,
+     "random_median": 0.4290224887058477,
+     "random_p05": -0.6520206450828437,
+     "random_p95": 1.4139259024960082,
+     "p_value_one_sided": 0.5124378109452736
+    },
+    "cagr": {
+     "strategy": 0.02839965972447045,
+     "random_median": 0.03224301375547811,
+     "random_p05": -0.05080378946497733,
+     "random_p95": 0.13141815633637868,
+     "p_value_one_sided": 0.527363184079602
+    },
+    "max_drawdown": {
+     "strategy": 0.0798612572930879,
+     "random_median": 0.09944473864505887,
+     "random_p05": 0.060678348553820476,
+     "random_p95": 0.1561200989543903,
+     "p_value_one_sided": 0.263681592039801
+    }
+   }
+  },
+  "S2": {
+   "IS": {
+    "aggregate_r": {
+     "strategy": -0.008319507751823295,
+     "random_median": -0.09773660170680304,
+     "random_p05": -0.20338799186529435,
+     "random_p95": -0.006007776600923542,
+     "p_value_one_sided": 0.05970149253731343
+    },
+    "sharpe": {
+     "strategy": 0.020854557476177604,
+     "random_median": -0.49699241947096284,
+     "random_p05": -1.1146875657880306,
+     "random_p95": 0.020641349201426643,
+     "p_value_one_sided": 0.05472636815920398
+    },
+    "cagr": {
+     "strategy": -0.002575901534387026,
+     "random_median": -0.03836787593351243,
+     "random_p05": -0.06904023339229402,
+     "random_p95": -0.001574338112005603,
+     "p_value_one_sided": 0.06467661691542288
+    },
+    "max_drawdown": {
+     "strategy": 0.1793226889731232,
+     "random_median": 0.31131243152505056,
+     "random_p05": 0.18450508710384617,
+     "random_p95": 0.40612673489982737,
+     "p_value_one_sided": 0.03482587064676617
+    }
+   },
+   "VALIDATION": {
+    "aggregate_r": {
+     "strategy": 0.010436965176863981,
+     "random_median": -0.021518900440850218,
+     "random_p05": -0.18465920387090468,
+     "random_p95": 0.19562912124999388,
+     "p_value_one_sided": 0.42786069651741293
+    },
+    "sharpe": {
+     "strategy": 0.1530972011272999,
+     "random_median": 0.10525740124980223,
+     "random_p05": -0.8699479342283075,
+     "random_p95": 1.2331829668873038,
+     "p_value_one_sided": 0.47761194029850745
+    },
+    "cagr": {
+     "strategy": 0.009864483631006449,
+     "random_median": 0.005262602966128127,
+     "random_p05": -0.061064193616912635,
+     "random_p95": 0.10887911673785917,
+     "p_value_one_sided": 0.472636815920398
+    },
+    "max_drawdown": {
+     "strategy": 0.14765496259797795,
+     "random_median": 0.10672275278886656,
+     "random_p05": 0.06425091223388649,
+     "random_p95": 0.1786099640899104,
+     "p_value_one_sided": 0.8407960199004975
+    }
+   }
+  }
+ },
+ "holm": {
+  "H-S2": {
+   "p": 0.05970149253731343,
+   "threshold": 0.025,
+   "reject_null": false
+  },
+  "H-S1": {
+   "p": 0.746268656716418,
+   "threshold": 0.05,
+   "reject_null": false
+  }
+ },
+ "benchmark": {
+  "TAIEX": {
+   "IS": {
+    "total_return": 1.5611220004078765,
+    "cagr": 0.1460036071365054,
+    "volatility": 0.15081591530133565,
+    "sharpe": 0.9794883362746519,
+    "sortino": 1.3685665342584312,
+    "downside_deviation": 0.1079395310819058,
+    "max_drawdown": 0.28552528987590486,
+    "calmar": 0.5113508761341651,
+    "max_drawdown_duration_days": 337.0,
+    "average_drawdown": 0.04964153460850829,
+    "recovery_days_from_max_drawdown": 72.0,
+    "exposure_mean": null,
+    "years": 6.900793650793651
+   },
+   "VALIDATION": {
+    "total_return": 0.5307247249962859,
+    "cagr": 0.22024039008704,
+    "volatility": 0.1649339523855354,
+    "sharpe": 1.2896897038006971,
+    "sortino": 1.8850125202969366,
+    "downside_deviation": 0.11284467233420377,
+    "max_drawdown": 0.22821476743373514,
+    "calmar": 0.9650575752114262,
+    "max_drawdown_duration_days": 266.0,
+    "average_drawdown": 0.060163638336290216,
+    "recovery_days_from_max_drawdown": 138.0,
+    "exposure_mean": null,
+    "years": 2.138888888888889
+   }
+  },
+  "TPEx": {
+   "IS": {
+    "total_return": 0.9559177422883396,
+    "cagr": 0.10209711731212012,
+    "volatility": 0.17688162605923016,
+    "sharpe": 0.6389102019130346,
+    "sortino": 0.8303963216019762,
+    "downside_deviation": 0.13609342006981703,
+    "max_drawdown": 0.31567962431515784,
+    "calmar": 0.3234200418655838,
+    "max_drawdown_duration_days": 569.0,
+    "average_drawdown": 0.07359924521969656,
+    "recovery_days_from_max_drawdown": 51.0,
+    "exposure_mean": null,
+    "years": 6.900793650793651
+   },
+   "VALIDATION": {
+    "total_return": 0.4555538989115848,
+    "cagr": 0.1918484049552056,
+    "volatility": 0.17885635385916127,
+    "sharpe": 1.0714551074491643,
+    "sortino": 1.4266663128547756,
+    "downside_deviation": 0.1343247205849183,
+    "max_drawdown": 0.20447293872073968,
+    "calmar": 0.9382581683203756,
+    "max_drawdown_duration_days": 191.0,
+    "average_drawdown": 0.0495509746755239,
+    "recovery_days_from_max_drawdown": 63.0,
+    "exposure_mean": null,
+    "years": 2.138888888888889
+   }
+  }
+ },
+ "gates": {
+  "S1": {
+   "G1_IS_aggregate_R_gt_0": false,
+   "G2_VAL_aggregate_R_gt_0": true,
+   "G3_holm_significant": false,
+   "G4_min_trades": true,
+   "G5_stress_IS_aggregate_R_ge_0": false,
+   "candidate_for_OOS": false
+  },
+  "S2": {
+   "G1_IS_aggregate_R_gt_0": false,
+   "G2_VAL_aggregate_R_gt_0": true,
+   "G3_holm_significant": false,
+   "G4_min_trades": true,
+   "G5_stress_IS_aggregate_R_ge_0": false,
+   "candidate_for_OOS": false
+  }
+ },
+ "seconds": 642.6050450801849,
+ "total_trials_in_registry": 1549
+}
