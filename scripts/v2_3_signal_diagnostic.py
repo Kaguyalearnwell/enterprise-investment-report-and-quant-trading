@@ -198,6 +198,8 @@ def main() -> int:
     ap.add_argument("--out", default="v2_3_signal_diagnostic")
     ap.add_argument("--sample-dates", nargs="*")
     ap.add_argument("--stocks", nargs="*")
+    ap.add_argument("--holdings-only", action="store_true",
+                    help="only section 3 (official industries of the v2-3 holdings): fast, no price loading")
     ap.add_argument("--min-n", type=int, help="smoke tests only: minimum stocks per date for deciles")
     args = ap.parse_args()
     if args.min_n:
@@ -212,6 +214,17 @@ def main() -> int:
     seg = pf.split_segments(days_all, (sp["in_sample"], sp["validation"], sp["out_of_sample"]), sp["embargo_bars"])
     start, is_end = seg["IS"]
     log.info("In-Sample %s ~ %s only (Validation and OOS are not loaded)", start, is_end)
+    if args.holdings_only:
+        H = holdings_by_industry(db, is_end)
+        if "error" in H:
+            log.error("%s: restore it with  git restore reports/v2_3_results.json", H["error"])
+            return 1
+        out = ROOT / "reports" / f"{args.out}_holdings"
+        out.with_suffix(".json").write_text(json.dumps(clean(H), ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        out.with_suffix(".md").write_text("\n".join(["# v2-3 持股的正式產業（唯讀，自動產生）", ""] + holdings_lines(H)) + "\n",
+                                          encoding="utf-8")
+        log.info("wrote %s.md / .json", out)
+        return 0
     p, data, ddates = build_panel(db, cfg, start, is_end, args.stocks)
     log.info("panel: %d rows over %d decision dates (%.0fs)", len(p), p["date"].nunique(), time.time() - t0)
 
@@ -294,6 +307,30 @@ def decile_table(rows: dict) -> list[str]:
     return L
 
 
+def holdings_lines(H: dict) -> list[str]:
+    L: list[str] = []
+    if "error" in H:
+        L.append(f"- {H['error']}")
+    else:
+        L += ["強循環＝產業名稱含「" + "、".join(("航運", "鋼鐵", "塑膠", "化學", "橡膠", "水泥", "玻璃陶瓷", "造紙", "油電燃氣"))
+              + "」；營建＝「建材營造」。分組在看到分類結果前寫定。記憶體在半導體業、面板在光電業，正式分類無法分出，另列不改類。"
+              "Validation 進場的 15 筆只是把已公布的 `v2_3_results` 重新分組，沒有新的 Validation 計算。", "",
+              "| 組 | 筆數 | 占該範圍 | 平均報酬 | 中位數 | 勝率 | 最差 | 最好 |", "|---|---|---|---|---|---|---|---|"]
+        for scope, key in (("全部 70 筆", "by_group"), ("只看 In-Sample 進場", "by_group_is_only")):
+            for k, x in H[key].items():
+                L.append(f"| {scope}：{k} | {x['n']} | {pc(x['share'])} | {pc(x['mean'])} | {pc(x['median'])} | "
+                         f"{pc(x['win_rate'], 0)} | {pc(x['worst'])} | {pc(x['best'])} |")
+        L += ["", "| 正式產業 | 筆數 | 平均報酬 | 中位數 | 勝率 |", "|---|---|---|---|---|"]
+        for k, x in sorted(H["by_industry"].items(), key=lambda kv: -kv[1]["n"]):
+            L.append(f"| {k} | {x['n']} | {pc(x['mean'])} | {pc(x['median'])} | {pc(x['win_rate'], 0)} |")
+        L += ["", "<details><summary>70 筆持股的正式產業</summary>", "", "| 代號 | 名稱 | 產業 | 組 | 區段 | 進場 | 報酬 |",
+              "|---|---|---|---|---|---|---|"]
+        L += [f"| {r['stock_id']} | {tx(r.get('name'))} | {tx(r.get('industry'))} | {r['group']} | {r['segment']} | "
+              f"{r['entry_date']} | {pc(r['return_pct'])} |" for r in H["rows"]]
+        L += ["", "</details>"]
+    return L
+
+
 def write_report(R: dict, path: Path) -> None:
     a, b = R["in_sample"]
     L = ["# v2-3 訊號診斷（唯讀，只用 In-Sample；自動產生）", "",
@@ -350,25 +387,7 @@ def write_report(R: dict, path: Path) -> None:
 
     H = R["holdings"]
     L += ["", "## 3. 產業（`security_master` 正式分類）", ""]
-    if "error" in H:
-        L.append(f"- {H['error']}")
-    else:
-        L += ["強循環＝產業名稱含「" + "、".join(("航運", "鋼鐵", "塑膠", "化學", "橡膠", "水泥", "玻璃陶瓷", "造紙", "油電燃氣"))
-              + "」；營建＝「建材營造」。分組在看到分類結果前寫定。記憶體在半導體業、面板在光電業，正式分類無法分出，另列不改類。"
-              "Validation 進場的 15 筆只是把已公布的 `v2_3_results` 重新分組，沒有新的 Validation 計算。", "",
-              "| 組 | 筆數 | 占該範圍 | 平均報酬 | 中位數 | 勝率 | 最差 | 最好 |", "|---|---|---|---|---|---|---|---|"]
-        for scope, key in (("全部 70 筆", "by_group"), ("只看 In-Sample 進場", "by_group_is_only")):
-            for k, x in H[key].items():
-                L.append(f"| {scope}：{k} | {x['n']} | {pc(x['share'])} | {pc(x['mean'])} | {pc(x['median'])} | "
-                         f"{pc(x['win_rate'], 0)} | {pc(x['worst'])} | {pc(x['best'])} |")
-        L += ["", "| 正式產業 | 筆數 | 平均報酬 | 中位數 | 勝率 |", "|---|---|---|---|---|"]
-        for k, x in sorted(H["by_industry"].items(), key=lambda kv: -kv[1]["n"]):
-            L.append(f"| {k} | {x['n']} | {pc(x['mean'])} | {pc(x['median'])} | {pc(x['win_rate'], 0)} |")
-        L += ["", "<details><summary>70 筆持股的正式產業</summary>", "", "| 代號 | 名稱 | 產業 | 組 | 區段 | 進場 | 報酬 |",
-              "|---|---|---|---|---|---|---|"]
-        L += [f"| {r['stock_id']} | {tx(r.get('name'))} | {tx(r.get('industry'))} | {r['group']} | {r['segment']} | "
-              f"{r['entry_date']} | {pc(r['return_pct'])} |" for r in H["rows"]]
-        L += ["", "</details>"]
+    L += holdings_lines(H)
     L += ["", "每個決策日股票池平均檔數（資料完整）：" + "、".join(f"{k} {v:.0f}" for k, v in R["pool_groups"].items()), "",
           "### 排除強循環與營建後（分數在剩下的股票中重算，權重不變）", "", "| 範圍 | 綜合分數 IC | IC t | D10−D1 | t | 單調ρ | 底線＋前10% 平均超額 | t |",
           "|---|---|---|---|---|---|---|---|"]
