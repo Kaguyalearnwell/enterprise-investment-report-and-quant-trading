@@ -29,6 +29,26 @@ class V2Data:
     excluded: dict
 
 
+def prepare_stock(g: pd.DataFrame, listing_date: str | None, cfg: dict) -> pd.DataFrame:
+    """One stock's raw+adjusted daily rows -> adds atr_raw, ma_exit and feature_bar.
+
+    Emerging-board bars (before the listing date) have no price limits and no opening auction:
+    they never enter ATR, moving averages or strategy features; warm-up starts at the listing date.
+    """
+    g = g.sort_values("date").reset_index(drop=True)
+    priced = (g["has_price"] == 1) & ((g["date"] >= listing_date) if listing_date else True)
+    p = g[priced].copy()
+    if len(p):
+        atr_adj = wilder_atr(p["adj_high"], p["adj_low"], p["adj_close"], cfg["exits"]["atr_period"])
+        p["atr_raw"] = atr_adj * p["close"] / p["adj_close"]
+        p["ma_exit"] = sma(p["adj_close"], cfg["bars"]["trend_ma"])
+    else:
+        p["atr_raw"], p["ma_exit"] = [], []
+    g = g.merge(p[["date", "atr_raw", "ma_exit"]], on="date", how="left")
+    g["feature_bar"] = priced.to_numpy()
+    return g
+
+
 def universe_ids(db: DatabaseManager, stock_ids: Sequence[str] | None) -> tuple[list[str], dict]:
     ids = list(stock_ids) if stock_ids else db.read_sql(
         "SELECT DISTINCT stock_id FROM daily_prices_adj ORDER BY 1").stock_id.tolist()
@@ -58,16 +78,9 @@ def load(db: DatabaseManager, cfg: dict, start: str, end: str, stock_ids: Sequen
     meta = {r.stock_id: {"name": nn(r.stock_name), "industry": nn(r.industry_category),
                          "delisting_date": nn(r.delisting_date), "listing_date": nn(r.listing_date)}
             for r in m.itertuples(index=False)}
-    x = cfg["exits"]
     bars, elig, feats = {}, {}, {}
     for sid, g in df.groupby("stock_id", sort=False):
-        g = g.reset_index(drop=True)
-        priced = g["has_price"] == 1
-        p = g[priced].copy()
-        atr_adj = wilder_atr(p["adj_high"], p["adj_low"], p["adj_close"], x["atr_period"]) if len(p) else p["adj_close"]
-        p["atr_raw"] = atr_adj * p["close"] / p["adj_close"]
-        p["ma_exit"] = sma(p["adj_close"], x["trend_exit_ma"]) if x["trend_exit_ma"] else math.nan
-        g = g.merge(p[["date", "atr_raw", "ma_exit"]], on="date", how="left")
+        g = prepare_stock(g, meta.get(sid, {}).get("listing_date"), cfg)
         feats[sid] = g
         elig[sid] = eligibility(g, cfg, meta.get(sid, {}).get("listing_date"))
         b = {}

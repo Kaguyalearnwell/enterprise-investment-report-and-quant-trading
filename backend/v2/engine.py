@@ -60,6 +60,7 @@ class Position:
     invested: float = 0.0
     trail_active: bool = False
     pending_exit: str | None = None
+    x: dict = field(default_factory=dict)        # exit parameters of the engine that opened the position
 
 
 @dataclass
@@ -86,14 +87,23 @@ class V2PortfolioEngine:
         self.max_gross, self.max_industry = a["max_gross_exposure"], a["max_weight_per_industry"]
         self.max_open_risk = a["max_portfolio_open_risk"]
         self.min_risk_frac, self.min_notional = a["min_risk_fraction_of_equity"], a["min_notional"]
+        self.min_risk_vs_target = a["min_risk_vs_target"]
         self.sleeves = {s: cfg["sleeves"][s] for s in SLEEVES}
-        self.stop_mult, self.trail_mult, self.trail_act = x["stop_atr_mult"], x["trail_atr_mult"], x["trail_activation_r"]
-        self.time_bars, self.time_r = x["time_stop_bars"], x["time_stop_min_r"]
-        self.trend_ma, self.trend_bars, self.max_gap_atr = x["trend_exit_ma"], x["trend_exit_bars"], x["max_gap_atr"]
+        self.exits_default = dict(x)
+        self.engine_exits = {name: {**x, **e.get("exits", {})} for name, e in cfg.get("engines", {}).items()}
+        bar_ma = cfg["bars"]["trend_ma"]
+        for name, ex in {"(default)": x, **self.engine_exits}.items():
+            # the bars carry ONE trend-exit MA (computed by the loader from bars.trend_ma)
+            if ex["trend_exit_ma"] not in (0, bar_ma):
+                raise ValueError(f"engine {name}: trend_exit_ma must be 0 or {bar_ma}")
         self.lots_until, self.board_lot = c["whole_lots_until"], c["board_lot"]
         lad = cfg["drawdown_ladder"]
         self.halve_at, self.pause_at, self.pause_bars = lad["halve_at"], lad["pause_at"], lad["pause_bars"]
         self.rank, self.seed = cfg["backtest"]["signal_rank"], cfg["backtest"]["random_seed"]
+
+    def exits_for(self, engine: str) -> dict:
+        """Exit parameters of an engine: [exits] overridden by [engines.<name>.exits]."""
+        return self.engine_exits.get(engine, self.exits_default)
 
     def _ranked(self, pending: list[dict], d: str) -> list[dict]:
         out = []
@@ -191,7 +201,8 @@ class V2PortfolioEngine:
                     if bar is None or not bar.priced:
                         bump("no_price_on_entry_day")
                         continue
-                    why = entry_check(bar.open, bar.limit_up, s["close"], s["atr"], self.max_gap_atr)
+                    x = self.exits_for(s.get("engine", sl))
+                    why = entry_check(bar.open, bar.limit_up, s["close"], s["atr"], x["max_gap_atr"])
                     if why:
                         bump(why)
                         continue
@@ -201,7 +212,7 @@ class V2PortfolioEngine:
 
                     def size(odd: bool):
                         fill = self.cost.fill_price(bar.open, "buy", odd, limit_up=bar.limit_up)
-                        stop = fill - self.stop_mult * s["atr"]
+                        stop = fill - x["stop_atr_mult"] * s["atr"]
                         per = fill - stop
                         if per <= EPS:
                             return fill, stop, 0, "invalid_stop"
@@ -225,7 +236,12 @@ class V2PortfolioEngine:
                     if shares <= 0:
                         bump(f"size_zero:{binding}")
                         continue
-                    if shares * (fill - stop) < self.min_risk_frac * prev_equity - EPS:
+                    # minimum risk anchored to TOTAL equity, but never above 80% of today's target risk:
+                    # otherwise a reduced target (drawdown ladder) rounded down to whole shares could
+                    # fall below the floor on every entry and freeze the sleeve for good
+                    target = prev_equity * cfg_s["risk_per_trade"] * st[sl].risk_mult
+                    min_risk = min(self.min_risk_frac * prev_equity, self.min_risk_vs_target * target)
+                    if shares * (fill - stop) < min_risk - EPS:
                         bump(f"below_min_risk:{binding}")
                         continue
                     if shares * fill < self.min_notional - EPS:
@@ -242,7 +258,7 @@ class V2PortfolioEngine:
                     pos[sid] = Position(tid, sid, sl, s.get("engine", sl), ind, s["signal_date"], d, fill, float(shares),
                                         stop, e_b, s_b, e_b - s_b, last_price=bar.open, stop_raw=stop, costs=fee,
                                         invested=value + fee, entry_shares=float(shares),
-                                        trail_active=self.trail_act <= 0)
+                                        trail_active=x["trail_activation_r"] <= 0, x=x)
                     mv += value
                     sleeve_mv[sl] += value
                     open_risk += shares * (fill - stop)
@@ -278,19 +294,21 @@ class V2PortfolioEngine:
                 p.bars_held += 1
                 c_b = bar.close * bar.pf
                 p.hc_basis = max(p.hc_basis, c_b)
-                if not p.trail_active and p.hc_basis >= p.stop_basis_entry + self.trail_act * p.r_basis - EPS:
+                x = p.x
+                if not p.trail_active and p.hc_basis >= p.stop_basis_entry + x["trail_activation_r"] * p.r_basis - EPS:
                     p.trail_active = True
                 atr_b = bar.atr_raw * bar.pf if not math.isnan(bar.atr_raw) else math.nan
                 if p.trail_active and not math.isnan(atr_b):
-                    p.stop_basis = max(p.stop_basis, p.hc_basis - self.trail_mult * atr_b)
+                    p.stop_basis = max(p.stop_basis, p.hc_basis - x["trail_atr_mult"] * atr_b)
                 p.stop_raw = p.stop_basis / bar.pf
-                if self.trend_ma:
+                if x["trend_exit_ma"]:
                     below = not math.isnan(bar.ma34_adj) and bar.adj_close < bar.ma34_adj
                     p.below_ma = p.below_ma + 1 if below else 0
                 if p.pending_exit is None:
-                    if self.trend_ma and p.below_ma >= self.trend_bars:
-                        p.pending_exit = f"TREND_MA{self.trend_ma}"
-                    elif p.bars_held >= self.time_bars and p.hc_basis < p.stop_basis_entry + self.time_r * p.r_basis:
+                    if x["trend_exit_ma"] and p.below_ma >= x["trend_exit_bars"]:
+                        p.pending_exit = f"TREND_MA{x['trend_exit_ma']}"
+                    elif p.bars_held >= x["time_stop_bars"] and \
+                            p.hc_basis < p.stop_basis_entry + x["time_stop_min_r"] * p.r_basis:
                         p.pending_exit = "TIME_STOP"
             pending = [s for s in signals.get(d, []) if s["stock_id"] not in pos]
 

@@ -159,3 +159,53 @@ def test_drawdown_ladder_halves_then_pauses_the_sleeve(v2cfg):
     assert daily.loc[DAYS[3], "satellite_drawdown"] >= 0.12 and daily.loc[DAYS[3], "satellite_risk_mult"] == 0.0
     assert res.skipped.get("sleeve_paused:satellite") == 1                      # DAYS[6] entry refused
     assert daily.loc[DAYS[8], "satellite_risk_mult"] == 1.0                     # pause over, high-water mark reset
+
+
+# ---- v2-1 fixes (2026-12-03) ------------------------------------------------------------------------
+def test_reduced_target_risk_never_freezes_entries(v2cfg):
+    # target risk exactly at the 0.25% floor: whole-share rounding lands just below it
+    cfg = merge(v2cfg, {"sleeves": {"satellite": {"risk_per_trade": 0.0025, "max_weight_per_stock": 0.5}}})
+    b = {"1111": flat(50.0, atr=0.95)}                  # per-share risk ~2.37 -> floor(2500/2.37) shares
+    res = run(cfg, b, {DAYS[1]: [sig(DAYS[1], atr=0.95)]})
+    assert len(res.trades) == 1
+    t = res.trades[0]
+    assert t["shares"] * (t["entry_price"] - t["initial_stop"]) < 2500     # below the absolute floor ...
+    old_rule = merge(cfg, {"account": {"min_risk_vs_target": 10.0}})        # ... which alone used to reject it
+    assert run(old_rule, b, {DAYS[1]: [sig(DAYS[1], atr=0.95)]}).trades == []
+
+
+def test_min_notional_still_applies_with_the_relaxed_risk_floor(v2cfg):
+    cfg = merge(v2cfg, {"sleeves": {"satellite": {"risk_per_trade": 0.0025}}})
+    res = run(cfg, {"1111": flat(50.0, atr=20.0)}, {DAYS[1]: [sig(DAYS[1], atr=20.0)]})   # ~50 shares = NT$2,500
+    assert res.trades == [] and any(k.startswith("below_min_notional") for k in res.skipped)
+
+
+def test_exit_rules_are_per_engine(v2cfg):
+    def ma_bar(o, c, ma):
+        return Bar(o, max(o, c) + 0.1, min(o, c) - 0.1, c, True, 1.0, c, ma, 1.0, None, None)
+    b = {d: ma_bar(50.0, 50.0, 45.0) for d in DAYS}
+    for d in DAYS[4:6]:
+        b[d] = ma_bar(49.0, 48.9, 49.5)                    # two closes below the MA34, stops not touched
+    s = {DAYS[1]: [{**sig(DAYS[1], "1111"), "engine": "S1"}, {**sig(DAYS[1], "2222"), "engine": "S2"}]}
+    res = run(v2cfg, {"1111": b, "2222": dict(b)}, s)
+    reason = {t["stock_id"]: t["exit_reason"] for t in res.trades}
+    assert reason["2222"] == "TREND_MA34" and reason["1111"] != "TREND_MA34"    # S1 has the MA exit off
+    with pytest.raises(ValueError):
+        V2PortfolioEngine(merge(v2cfg, {"engines": {"S1": {"exits": {"trend_exit_ma": 20}}}}), cost_model(v2cfg))
+
+
+def test_off_grid_prices_are_aligned_adversely_before_the_tick():
+    assert tick_up(50.03) == 50.2                          # 50.03 -> 50.1 -> +1 tick
+    assert tick_down(47.537) == 47.45                      # 47.537 -> 47.50 -> -1 tick
+    px = V2CostModel(slippage_bps=20).fill_price(47.537, "sell")
+    assert px == 47.4 and round(px / 0.05) * 0.05 == pytest.approx(px)      # on the 0.05 grid
+
+
+def test_emerging_board_bars_do_not_warm_up_indicators(v2cfg):
+    from backend.v2.data import prepare_stock
+    dates = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2021-01-04", periods=40)]
+    g = pd.DataFrame({"date": dates, "has_price": 1, "open": 50.0, "high": 51.0, "low": 49.0, "close": 50.0,
+                      "adj_high": 51.0, "adj_low": 49.0, "adj_close": 50.0})
+    out = prepare_stock(g, dates[20], v2cfg)
+    assert not out.feature_bar.iloc[:20].any() and out.atr_raw.iloc[:20].isna().all()
+    assert out.atr_raw.iloc[20:33].isna().all() and pd.notna(out.atr_raw.iloc[33])   # 14 bars from the listing

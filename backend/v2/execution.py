@@ -13,14 +13,16 @@ EPS = 1e-9
 
 
 def tick_up(price: float) -> float:
-    """The next valid price one tick above `price` (price assumed on the tick grid)."""
-    p = Decimal(str(price))
+    """One tick above `price`, after aligning an off-grid price UP to the grid (buy side is adverse up).
+    E.g. 50.03 -> aligned 50.1 -> 50.2; an on-grid 50.0 -> 50.1."""
+    p = Decimal(str(_round(price, "buy")))
     return float(p + tick_size(p))
 
 
 def tick_down(price: float) -> float:
-    """The next valid price one tick below `price` (uses the tick of the band just below)."""
-    p = Decimal(str(price))
+    """One tick below `price`, after aligning an off-grid price DOWN to the grid (sell side is adverse down).
+    Uses the tick of the band just below: 50.0 -> 49.95; 47.537 -> aligned 47.50 -> 47.45."""
+    p = Decimal(str(_round(price, "sell")))
     t = tick_size(p - Decimal("0.000001"))
     return float(p - t)
 

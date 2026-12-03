@@ -14,6 +14,9 @@ max_portfolio_open_risk = 0.05           # [user original]
 # Minimum position, BOTH conditions, anchored to TOTAL account equity (never to a sleeve):
 min_risk_fraction_of_equity = 0.0025     # [user 2026-12-02 option a] 0.25% of equity = NT$2,500 at NT$1M
 min_notional = 25_000                    # [user 2026-12-03] NT$; avoids the NT$20 minimum fee with wide stops
+# The risk floor never exceeds this share of the entry's own target risk (equity x risk_per_trade x
+# drawdown multiplier): prevents a permanent freeze when the ladder halves the target [user 2026-12-03]
+min_risk_vs_target = 0.80
 
 [universe]
 # Tradable pool, evaluated point in time at each close [user 2026-12-03]
@@ -48,8 +51,8 @@ budget = 0.60                            # [doc] 60/40 base allocation; share of
 [sleeves.satellite]
 priority = 2
 max_weight_per_stock = 0.15              # [user 2026-12-03]
-risk_per_trade = 0.01                    # [user original]; the documents suggest 0.5%-0.8% -> decide in v2-2
-budget = 0.40                            # [doc] base allocation; replaced day by day by the market tilt
+risk_per_trade = 0.008                   # [user 2026-12-03] 0.8%; halved by the ladder -> 0.4% > 0.25% floor
+budget = 0.40                            # [doc, confirmed 2026-12-03] base; replaced day by day by the tilt
 
 [market_tilt]
 # ONE locked rule, never part of a parameter grid [user 2026-12-03]:
@@ -60,14 +63,18 @@ index_id = "TAIEX"
 ma_short_weeks = 20
 ma_long_weeks = 40
 confirm_weeks = 2
-satellite_budget = { bull = 0.45, neutral = 0.40, bear = 0.15 }   # [doc] 15%-45% band around the 60/40 base
+satellite_budget = { bull = 0.45, neutral = 0.40, bear = 0.15 }   # [doc; neutral 40% confirmed 2026-12-03]
 
 [drawdown_ladder]
 # Per sleeve, on the sleeve's own NAV (base budget x initial capital + its cumulative P&L) [doc]
 halve_at = 0.08                          # new-position risk x0.5
 pause_at = 0.12                          # no new positions
-pause_bars = 20                          # simulation proxy for "stop and review": after the pause the
+pause_bars = 20                          # [confirmed 2026-12-03] proxy for "stop and review": after the pause the
                                          # sleeve's high-water mark is reset to its current NAV
+
+[bars]
+trend_ma = 34                            # the one adjusted-close MA the loader puts on every bar;
+                                         # an engine's trend_exit_ma must be 0 (off) or this value
 
 [exits]
 # Defaults = the legacy exits [user original]. Strategy-specific exits are pre-registered in v2-2.
@@ -80,6 +87,20 @@ trend_exit_ma = 34                       # 0 disables
 trend_exit_bars = 2
 max_gap_atr = 1.0                        # no fill if the open is above signal close + 1 ATR
 atr_period = 14
+
+# ---- engines: exit parameters override [exits] per engine (v2-2 pre-registration, user 2026-12-03) ----
+[engines.S1]
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.0, trail_activation_r = 1.5, trail_atr_mult = 2.5, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 0, max_gap_atr = 1.0 }
+
+[engines.S2]
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.5, trail_activation_r = 1.5, trail_atr_mult = 3.0, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 34, trend_exit_bars = 2, max_gap_atr = 1.0 }
+
+[engines.S2W]
+# comparison variant only (S2 + previous completed week's weekly trend); never deployed
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.5, trail_activation_r = 1.5, trail_atr_mult = 3.0, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 34, trend_exit_bars = 2, max_gap_atr = 1.0 }
 
 [backtest]
 signal_rank = "random"                   # within a sleeve: "random" (seeded) or "score" (signal["score"])
