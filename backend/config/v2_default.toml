@@ -1,0 +1,123 @@
+# v2 core + satellite engines (docs/v2_redesign_plan.md). Separate from strategy_default.toml:
+# the legacy strategy (fib_bb_weekly/2, backtest/4) is a sealed baseline and is not affected by this file.
+#
+# Provenance of every value:
+#   [user 2026-12-03]  decided by the user (plan §5 / v2-1 instructions)
+#   [user original]    confirmed earlier for the legacy strategy and carried over unchanged
+#   [doc]              taken from the user-supplied redesign documents, pending pre-registration (v2-2)
+
+[account]
+initial_capital = 1_000_000              # [user original]
+max_gross_exposure = 0.90                # [user original]
+max_weight_per_industry = 0.25           # [user 2026-12-03] range 25%-30%, default the lower bound
+max_portfolio_open_risk = 0.05           # [user original]
+# Minimum position, BOTH conditions, anchored to TOTAL account equity (never to a sleeve):
+min_risk_fraction_of_equity = 0.0025     # [user 2026-12-02 option a] 0.25% of equity = NT$2,500 at NT$1M
+min_notional = 25_000                    # [user 2026-12-03] NT$; avoids the NT$20 minimum fee with wide stops
+# The risk floor never exceeds this share of the entry's own target risk (equity x risk_per_trade x
+# drawdown multiplier): prevents a permanent freeze when the ladder halves the target [user 2026-12-03]
+min_risk_vs_target = 0.80
+
+[universe]
+# Tradable pool, evaluated point in time at each close [user 2026-12-03]
+turnover_window = 20
+min_median_turnover = 50_000_000         # NT$, median of raw daily turnover (Trading_money)
+min_raw_close = 10.0
+
+[costs]
+commission_rate = 0.001425
+min_commission = 20
+sell_tax_rate = 0.003
+board_lot = 1000
+whole_lots_until = "2020-10-26"          # intraday odd-lot trading starts
+odd_lot_extra_slippage_bps = 10          # [user original]
+# Slippage per side = max(1 tick, bps) [user 2026-12-03]; fills never cross the day's price limit.
+[costs.base]
+commission_discount = 0.60
+slippage_bps = 20
+[costs.stress]
+commission_discount = 0.60
+slippage_bps = 40
+[costs.low_fee]
+commission_discount = 0.28               # sensitivity only (electronic-order discount)
+slippage_bps = 20
+
+[sleeves.core]
+priority = 1                             # same-day signals: core first
+max_weight_per_stock = 0.20              # [user 2026-12-03]
+risk_per_trade = 0.01                    # [user original]
+budget = 0.60                            # [doc] 60/40 base allocation; share of total equity
+
+[core]
+# v2-3 pre-registration (user 2026-12-03): at most 5 holdings, equal target weight = core 60% / 5
+max_holdings = 5
+target_weight = 0.12
+max_weight = 0.20                        # trimmed back to 20% at a rebalance
+
+[sleeves.satellite]
+priority = 2
+max_weight_per_stock = 0.15              # [user 2026-12-03]
+risk_per_trade = 0.008                   # [user 2026-12-03] 0.8%; halved by the ladder -> 0.4% > 0.25% floor
+budget = 0.40                            # [doc, confirmed 2026-12-03] base; replaced day by day by the tilt
+
+[market_tilt]
+# ONE locked rule, never part of a parameter grid [user 2026-12-03]:
+# TAIEX TOTAL RETURN index, weekly close of the last COMPLETED week vs its 20- and 40-week SMA.
+#   above both -> bull, below both -> bear, otherwise neutral;
+#   a new state takes effect only after it held for 2 consecutive completed weeks.
+index_id = "TAIEX"
+ma_short_weeks = 20
+ma_long_weeks = 40
+confirm_weeks = 2
+satellite_budget = { bull = 0.45, neutral = 0.40, bear = 0.15 }   # [doc; neutral 40% confirmed 2026-12-03]
+
+[drawdown_ladder]
+# Option B (user 2026-12-03, docs/v2_amendments.md #1): drawdown from the ALL-TIME high-water mark, never reset.
+#   halve_at <= dd < pause_at -> new-position size x0.5; back to x1.0 when dd < recover_below
+#   dd >= pause_at -> no new positions; restart at x0.5 only after `cooldown_bars` AND market tilt != bear;
+#   after a restart: x1.0 again only at a new all-time high; paused again if NAV falls `repause_drop` below
+#   the restart-day NAV.
+recover_below = 0.08
+cooldown_bars = 20
+repause_drop = 0.05                      # [user 2026-12-03]
+account_brake = 0.20                     # whole-account drawdown: no new positions in any sleeve
+[drawdown_ladder.core]
+halve_at = 0.10                          # [user 2026-12-03]
+pause_at = 0.15
+[drawdown_ladder.satellite]
+halve_at = 0.08                          # unchanged; the satellite engines are suspended (v2-2 result)
+pause_at = 0.12
+
+[bars]
+trend_ma = 34                            # the one adjusted-close MA the loader puts on every bar;
+                                         # an engine's trend_exit_ma must be 0 (off) or this value
+
+[exits]
+# Defaults = the legacy exits [user original]. Strategy-specific exits are pre-registered in v2-2.
+stop_atr_mult = 2.5
+trail_atr_mult = 3.0
+trail_activation_r = 0.0                 # 0 = trail from day one; [doc] suggests 1.5R for satellite engines
+time_stop_bars = 40                      # stagnation stop: exit if the highest close never reached +1R
+time_stop_min_r = 1.0
+trend_exit_ma = 34                       # 0 disables
+trend_exit_bars = 2
+max_gap_atr = 1.0                        # no fill if the open is above signal close + 1 ATR
+atr_period = 14
+
+# ---- engines: exit parameters override [exits] per engine (v2-2 pre-registration, user 2026-12-03) ----
+[engines.S1]
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.0, trail_activation_r = 1.5, trail_atr_mult = 2.5, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 0, max_gap_atr = 1.0 }
+
+[engines.S2]
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.5, trail_activation_r = 1.5, trail_atr_mult = 3.0, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 34, trend_exit_bars = 2, max_gap_atr = 1.0 }
+
+[engines.S2W]
+# comparison variant only (S2 + previous completed week's weekly trend); never deployed
+sleeve = "satellite"
+exits = { stop_atr_mult = 2.5, trail_activation_r = 1.5, trail_atr_mult = 3.0, time_stop_bars = 40, time_stop_min_r = 1.0, trend_exit_ma = 34, trend_exit_bars = 2, max_gap_atr = 1.0 }
+
+[backtest]
+signal_rank = "random"                   # within a sleeve: "random" (seeded) or "score" (signal["score"])
+random_seed = 20261127

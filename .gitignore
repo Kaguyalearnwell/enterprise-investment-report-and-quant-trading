@@ -1,4 +1,10 @@
 __pycache__/
 .pytest_cache/
-taiwan_quant_system/data/*
-!taiwan_quant_system/data/.gitkeep
+.env
+# data files are never committed; keep only the empty directory skeleton
+data/**
+!data/**/
+!data/**/.gitkeep
+reports/logs/
+frontend/node_modules/
+frontend/dist/

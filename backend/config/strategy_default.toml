@@ -1,0 +1,100 @@
+# Initial research settings from the user's system configuration (Prompt 03, sections 2-10).
+# These are NOT optimised parameters. Every value must be validated by backtest + OOS.
+
+[account]
+initial_capital = 1_000_000        # NT$
+risk_per_trade = 0.01              # 1% -> NT$10,000 initial risk budget
+max_weight_per_stock = 0.10
+max_weight_per_industry = 0.25
+max_gross_exposure = 0.90
+max_portfolio_open_risk = 0.05
+# Minimum position (user decision 2026-12-02, option a): skip an entry whose initial risk
+# (shares x stop distance) is below this fraction of the target risk (risk_per_trade x equity).
+# Prevents the 1-share "leftover budget" positions found in the full-market Stage 5 run.
+min_position_risk_fraction = 0.25
+
+[trend]
+ma_fast = 13
+ma_mid = 34
+ma_slow = 55
+slope_lookback = 5                 # Slope55 = (MA55[t] - MA55[t-5]) / 5
+
+[bollinger]
+period = 20
+num_std = 2.0
+std_ddof = 0                       # population std, matches Pine ta.stdev(biased=true)
+bbw_pct_lookback = 120             # percentile over the previous 120 bars (current bar excluded)
+squeeze_pct = 20.0                 # BBW percentile <= 20
+squeeze_recent_bars = 6            # squeeze seen at least once in bars [t-5, t]
+
+[breakout]
+volume_ma = 20
+volume_mult = 1.5
+# Prompt 04 §8.2: both definitions are tested.
+#   include_today: Volume[t] > 1.5 * SMA(Volume, 20)[t]       (bar t inside the average; Pine ta.sma)
+#   prior_20:      Volume[t] > 1.5 * SMA(Volume, 20)[t-1]     (previous 20 complete bars only)
+volume_ma_mode = "include_today"
+turnover_ma = 20
+min_turnover = 20_000_000          # NT$, raw close * raw volume (shares)
+
+[weekly]
+ma_fast = 13
+ma_mid = 34
+ma_slow = 55
+# Only the previous COMPLETED week is used on every daily bar of the current week.
+# Pine equivalent: request.security(sym, "W", expr[1], lookahead = barmerge.lookahead_on)
+
+[risk]
+atr_period = 14                    # Wilder ATR (RMA), matches Pine ta.atr
+stop_atr_mult = 2.5
+trail_atr_mult = 3.0
+trend_exit_ma = 34
+trend_exit_bars = 2                # 2 consecutive closes below MA34 -> exit next open
+time_stop_bars = 40
+time_stop_min_r = 1.0
+max_gap_atr = 1.0                  # cancel entry if open[t+1] > close[t] + 1.0 * ATR[t]  (research default)
+
+[costs]
+# Rates as of research date 2026-11; verify with broker / TWSE before deployment.
+commission_rate = 0.001425
+min_commission = 20                # NT$, typical broker minimum for board lots
+sell_tax_rate = 0.003              # ordinary shares, swing trading (NOT the day-trade rate)
+
+# Prompt 04 §9.4: one-way slippage is a RANGE per scenario; backtests run both ends.
+[costs.optimistic]
+commission_discount = 0.30
+slippage_bps = [3, 5]
+
+[costs.base]
+commission_discount = 0.60
+slippage_bps = [5, 15]
+
+[costs.stress]
+commission_discount = 1.00
+slippage_bps = [15, 30]
+
+[split]
+in_sample = 0.60
+validation = 0.20
+out_of_sample = 0.20
+embargo_bars = 40                  # >= time-stop horizon
+
+[backtest]
+# Research defaults from docs/phase1_math_spec.md §5 (still to be confirmed by the user, see platform plan §5)
+entry_method = "next_open"            # signal at close t -> market order at open t+1
+signal_rank = "random"                # same-day signals beyond capacity: "random" (seeded) or "turnover"
+random_seed = 20261127
+whole_lots_until = "2020-10-26"       # intraday odd-lot trading started 2020-10-26: before it, only 1,000-share lots
+board_lot = 1000
+odd_lot_extra_slippage_bps = 10
+trailing_basis = "adjusted"           # user decision C1: track highest close on adjusted prices, trigger in raw prices
+delisted_exit = "last_close"          # position in a delisted stock is closed at its last published close
+risk_free_rate = 0.0                  # annual, for Sharpe / Sortino
+require_quality_verdict = true        # stocks without a PASS/WARNING verdict are excluded (Prompt 04 §14.2)
+
+[fundamentals]
+# Point-in-time availability (Stage 6.1 evidence). Research defaults - TO BE CONFIRMED by the user.
+quarterly_deadlines = ["05-15", "08-14", "11-14"]   # Q1, Q2, Q3: 45 days after quarter end (Securities and Exchange Act art. 36)
+annual_deadline = "03-31"                            # annual report: 3 months after year end
+revenue_fallback_day = 20      # month revenue without create_time: usable after the 20th of the next month (observed max 20)
+announcement_cutoff = "13:30"  # announced at/after the close -> usable from the next trading day
