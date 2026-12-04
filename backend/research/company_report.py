@@ -209,22 +209,43 @@ def _bn(x):
     return "—" if _nan(x) else f"{x / 1e8:,.1f}"
 
 
+def momentum_lines(mo: dict) -> list[str]:
+    L = ["### 月營收動能（現況事實描述）", ""]
+    if not mo.get("available"):
+        return L + [f"- 不提供：{mo.get('reason', '沒有資料')}", ""]
+    m3 = mo.get("momentum_3m")
+    m3_txt = (f"{_n(m3)}（{'+' if m3 >= 1 else ''}{_p(m3 - 1)}）" if m3 is not None
+              else f"—（{mo.get('momentum_reason', '資料不足')}）")
+    rng = lambda r: f"{r[0]}～{r[1]}" if r else "—"
+    dd = mo.get("drawdown_from_peak")
+    L += ["| 項目 | 數值 |", "|---|---|",
+          f"| 最新月營收（可取得日） | {mo['latest_month']}：{_bn(mo['latest_revenue'])} 億元（{mo['latest_available_from']}） |",
+          f"| 近 3 個月合計 ÷ 前 3 個月合計 | {m3_txt}；{rng(mo.get('last3_months'))} 對 {rng(mo.get('prev3_months'))} |",
+          f"| 近 12 個月單月高點 | {mo['peak_month']}：{_bn(mo['peak_revenue'])} 億元"
+          f"（視窗內有 {mo['months_in_window']} 個月資料） |",
+          f"| 最新月距高點 | {'—' if dd is None else _p(dd)}；相距 {mo['months_since_peak']} 個月 |", "",
+          f"- {mo['note']}", ""]
+    return L
+
+
 def cycle_peak_lines(cp: dict) -> list[str]:
     L = ["## 7. 景氣山頂風險提示（資訊提示，不是評級或買賣訊號）", ""]
+    mo = momentum_lines(cp.get("revenue_momentum") or {})
     if not cp.get("available"):
-        return L + [f"- 不提供：{cp.get('reason', '沒有資料')}", ""]
+        return L + [f"- 不提供：{cp.get('reason', '沒有資料')}", ""] + mo
     y = cp["roe_years"]
     yn = lambda b: "—" if b is None else ("是" if b else "否")  # noqa: E731
     L += ["| 項目 | 數值 | 全市場百分位 |", "|---|---|---|",
-          f"| 近四季 ROE／前一年／前兩年 | {_p(y[0])}／{_p(y[1])}／{_p(y[2])} | — |",
+          f"| 近四季 ROE／前一年／前兩年（期末權益） | {_p(y[0])}／{_p(y[1])}／{_p(y[2])} | — |",
           f"| ROE 高峰差（近四季 − 前兩年平均） | {_p(cp['roe_peak_gap'])} | {_p(cp['roe_peak_gap_percentile'], 0)} |",
           f"| 本益比（{cp.get('per_date') or '—'}） | {_n(cp['per'])} | {_p(cp['per_percentile'], 0)}（越低越便宜） |",
           f"| 營收年增（近四季） | {_p(cp['revenue_yoy'])} | {_p(cp['revenue_yoy_percentile'], 0)} |",
           f"| 落入「低本益比＋高營收年增」區（三分位） | {yn(cp['low_pe_high_growth_zone'])} | — |",
           f"| ROE 高峰差位於前 10% | {yn(cp['peak_gap_top_decile'])} | — |", ""]
     L += [f"- ⚠ {x}" for x in cp["flags"]] or ["- 目前沒有落入上述區間。"]
-    L += ["", f"定義：{cp['definition']}（樣本 {cp.get('universe', '—')} 檔有本益比）"] + [f"- {x}" for x in cp["context"]] + [""]
-    return L
+    L += ["", f"定義：{cp['definition']}（本益比百分位的樣本：{cp.get('universe', '—')} 檔本益比為正）"]
+    L += [f"- {x}" for x in cp["context"]] + [""]
+    return L + mo
 
 
 def render(rep: dict) -> str:

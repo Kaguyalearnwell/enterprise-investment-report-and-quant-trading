@@ -189,13 +189,13 @@ function CyclePeak({ cp }: { cp: Row | undefined }) {
   return (
     <div className="card">
       <h2>景氣山頂風險提示 <span className="muted">（{cp.as_of} 時點；資訊提示，不是評級或買賣訊號）</span></h2>
-      {!cp.available ? <div className="muted">不提供：{cp.reason}</div> : (
+      {!cp.available ? <><div className="muted">不提供：{cp.reason}</div><Momentum mo={cp.revenue_momentum} /></> : (
         <>
           {(cp.flags ?? []).length > 0
             ? <ul>{cp.flags.map((x: string) => <li key={x}><span className="badge WARNING">提示</span> {x}</li>)}</ul>
             : <div className="muted">目前沒有落入「低本益比＋高營收年增」區，ROE 高峰差也不在全市場前 10%。</div>}
           <Table rows={[
-            { k: "近四季 ROE／前一年／前兩年", v: `${fmtPct(y[0])}／${fmtPct(y[1])}／${fmtPct(y[2])}`, p: "—" },
+            { k: "近四季 ROE／前一年／前兩年（期末權益）", v: `${fmtPct(y[0])}／${fmtPct(y[1])}／${fmtPct(y[2])}`, p: "—" },
             { k: "ROE 高峰差（近四季 − 前兩年平均）", v: fmtPct(cp.roe_peak_gap), p: fmtPct(cp.roe_peak_gap_percentile, 0) },
             { k: `本益比（${cp.per_date ?? "—"}）`, v: fmtNum(cp.per), p: `${fmtPct(cp.per_percentile, 0)}（越低越便宜）` },
             { k: "營收年增（近四季）", v: fmtPct(cp.revenue_yoy), p: fmtPct(cp.revenue_yoy_percentile, 0) },
@@ -204,7 +204,30 @@ function CyclePeak({ cp }: { cp: Row | undefined }) {
           ]} cols={[["k", "項目"], ["v", "數值", undefined, true], ["p", "全市場百分位", undefined, true]]} />
           <p className="muted">{cp.definition}</p>
           {(cp.context ?? []).map((x: string) => <p key={x} className="muted">{x}</p>)}
+          <Momentum mo={cp.revenue_momentum} />
         </>)}
     </div>
+  );
+}
+
+function Momentum({ mo }: { mo: Row | undefined }) {
+  if (!mo) return null;
+  const bn = (x: number | null | undefined) => (x == null ? "—" : `${fmtNum(x / 1e8, 1)} 億`);
+  const rng = (r: string[] | undefined) => (r ? `${r[0]}～${r[1]}` : "—");
+  const m3 = mo.momentum_3m as number | null | undefined;
+  return (
+    <>
+      <h3>月營收動能（現況事實描述）</h3>
+      {!mo.available ? <div className="muted">不提供：{mo.reason}</div> : (
+        <Table rows={[
+          { k: "最新月營收（可取得日）", v: `${mo.latest_month}：${bn(mo.latest_revenue)}（${mo.latest_available_from}）` },
+          { k: "近 3 個月合計 ÷ 前 3 個月合計",
+            v: m3 == null ? `—（${mo.momentum_reason ?? "資料不足"}）`
+              : `${fmtNum(m3)}（${m3 >= 1 ? "+" : ""}${fmtPct(m3 - 1)}）；${rng(mo.last3_months)} 對 ${rng(mo.prev3_months)}` },
+          { k: "近 12 個月單月高點", v: `${mo.peak_month}：${bn(mo.peak_revenue)}（視窗內 ${mo.months_in_window} 個月）` },
+          { k: "最新月距高點", v: `${fmtPct(mo.drawdown_from_peak)}；相距 ${mo.months_since_peak} 個月` },
+        ]} cols={[["k", "項目"], ["v", "數值", undefined, true]]} />)}
+      <p className="muted">{mo.note}</p>
+    </>
   );
 }

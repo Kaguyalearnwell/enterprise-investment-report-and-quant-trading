@@ -17,7 +17,12 @@ Definitions (identical to the diagnostic, backend/v2/signal_diag.py::long_horizo
   revenue YoY       = TTM revenue / previous TTM revenue - 1 (8 consecutive quarters required);
   P/E               = the latest PER on or before `as_of` (PER <= 0 means losses: never "low P/E").
 Percentiles are cross-sectional on `as_of` over every non-financial common stock with the input available
-(the diagnostic used the tradable v2 pool instead; disclosed in the output).
+(the diagnostic used the tradable v2 pool instead; disclosed in the output). The ROE here uses END-of-window
+equity, like the diagnostic; the report's sections 1-2 use the average of the start and end equity, so this ROE is
+lower when equity grows fast (stated in the output).
+
+Monthly revenue momentum (`revenue_momentum`) is a plain description added after looking at the 2018 Yageo case:
+it has NO backtest or statistical evidence, and Jan/Feb (Lunar New Year) distort 3-month comparisons.
 """
 from __future__ import annotations
 
@@ -45,6 +50,10 @@ CONTEXT = [
 ]
 
 
+MOMENTUM_NOTE = ("僅為現況事實描述（由 2018 年國巨個案啟發），沒有統計或回測證據；"
+                 "1–2 月受農曆年影響，含這兩個月的 3 個月比較要特別留意季節性。")
+
+
 def _finite(x) -> bool:
     return x is not None and isinstance(x, (int, float, np.floating)) and math.isfinite(x)
 
@@ -67,6 +76,43 @@ def _annual_roes(q: pd.DataFrame) -> list[float]:
         w, e = ni.iloc[end - 4:end], eq.iloc[end - 1]
         out.append(float(w.sum() / e) if len(w) == 4 and w.notna().all() and _finite(e) and e > 0 else math.nan)
     return out
+
+
+def _month_index(ym: str) -> int:
+    return int(ym[:4]) * 12 + int(ym[5:7]) - 1
+
+
+def revenue_momentum(db: DatabaseManager, stock_id: str, as_of: str) -> dict:
+    """Facts about the latest monthly revenues known on `as_of` (available_from <= as_of); no judgement."""
+    rev = db.revenue_as_of(stock_id, as_of)
+    rev = rev[rev["revenue"].notna()][["revenue_month", "revenue", "available_from"]]
+    out = {"available": False, "note": MOMENTUM_NOTE}
+    if rev.empty:
+        return {**out, "reason": "沒有已公布的月營收"}
+    rev = rev.sort_values("revenue_month")
+    latest = rev.iloc[-1]
+    li = _month_index(latest["revenue_month"])
+    by_idx = {_month_index(m): float(v) for m, v in zip(rev["revenue_month"], rev["revenue"])}
+    out.update({"available": True, "latest_month": latest["revenue_month"], "latest_revenue": float(latest["revenue"]),
+                "latest_available_from": latest["available_from"]})
+    six = [by_idx.get(li - k) for k in range(6)]                    # latest first
+    if all(v is not None for v in six) and sum(six[3:]) > 0:
+        last3, prev3 = sum(six[:3]), sum(six[3:])
+        out.update({"last3": last3, "prev3": prev3, "momentum_3m": last3 / prev3,
+                    "last3_months": [_ym(li - 2), _ym(li)], "prev3_months": [_ym(li - 5), _ym(li - 3)]})
+    else:
+        out["momentum_3m"] = None
+        out["momentum_reason"] = "最近 6 個月的月營收不連續或缺值"
+    window = {i: by_idx[i] for i in range(li - 11, li + 1) if i in by_idx}
+    pi = max(window, key=lambda i: (window[i], i))                  # ties: the most recent peak
+    out.update({"months_in_window": len(window), "peak_month": _ym(pi), "peak_revenue": window[pi],
+                "drawdown_from_peak": (float(latest["revenue"]) / window[pi] - 1) if window[pi] > 0 else None,
+                "months_since_peak": li - pi})
+    return out
+
+
+def _ym(i: int) -> str:
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
 
 
 def cross_section(db: DatabaseManager, as_of: str) -> pd.DataFrame:
@@ -123,7 +169,10 @@ def hint(db: DatabaseManager, stock_id: str, as_of: str, financial: bool = False
     """Where `stock_id` sits on `as_of`; flags only describe the position, they never recommend anything."""
     base = {"as_of": as_of, "context": CONTEXT,
             "definition": "ROE = 近四季母公司淨利 ÷ 期末母公司權益；ROE 高峰差 = 近四季 ROE − 前兩年 ROE 平均；"
-                          "百分位為當日全市場非金融普通股（有該數值者）的截面排名。"}
+                          "百分位為當日全市場非金融普通股（有該數值者）的截面排名。"
+                          "注意：第 1、2 節的 ROE 分母是期初（一年前）與期末權益的平均；本節沿用訊號診斷的定義，"
+                          "分母是期末權益，獲利快速成長、權益跟著變大時，本節的 ROE 會比第 1、2 節低。",
+            "revenue_momentum": revenue_momentum(db, stock_id, as_of)}
     if financial:
         return {**base, "available": False, "reason": "金融業的獲利循環與一般產業不同，不提供此提示"}
     cs = cross_section(db, as_of)
@@ -143,7 +192,7 @@ def hint(db: DatabaseManager, stock_id: str, as_of: str, financial: bool = False
         flags.append("ROE 高峰差位於全市場前 10%：近四季 ROE 明顯高於自己前兩年的水準")
     if num(r.get("roe_y0")) is not None and num(r.get("roe_y0")) > 0.5:
         flags.append("近四季 ROE 超過 50%：請確認是否為一次性或循環性的獲利高峰")
-    return {**base, "available": True, "universe": int(cs["per"].notna().sum()),
+    return {**base, "available": True, "universe": int((cs["per"] > 0).sum()),     # same population as per_pct
             "latest_period": r.get("latest_period"), "per": per, "per_date": r.get("per_date"),
             "per_percentile": per_pct, "revenue_yoy": num(r.get("revenue_yoy")), "revenue_yoy_percentile": yoy_pct,
             "roe_years": [num(r.get("roe_y0")), num(r.get("roe_y1")), num(r.get("roe_y2"))],
