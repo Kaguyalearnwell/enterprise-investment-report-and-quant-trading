@@ -140,6 +140,8 @@ function Research({ r, error }: { r: Row | null; error: string | null }) {
   const rev: Row[] = r.monthly_revenue ?? [];
   const ax = { axisLabel: { color: p.text2 }, axisLine: { lineStyle: { color: p.grid } }, splitLine: { lineStyle: { color: p.grid } } };
   return (
+    <>
+    <CyclePeak cp={r.cycle_peak} />
     <div className="two">
       <div className="card">
         <h2>月營收（{r.as_of} 時點可得）</h2>
@@ -173,6 +175,36 @@ function Research({ r, error }: { r: Row | null; error: string | null }) {
           </>)}
         <p className="muted">完整報告：<code>python -m backend.cli research {r.stock_id}</code>。不含評級分數與目標價。</p>
       </div>
+    </div>
+    </>
+  );
+}
+
+// Information only (docs/v2_closure_report.md §4): where the company sits vs. the cycle-peak pattern found by the
+// v2-3 In-Sample diagnostic. Not a rating, not a signal, not used by any backtest.
+function CyclePeak({ cp }: { cp: Row | undefined }) {
+  if (!cp) return null;
+  const yn = (b: boolean | null | undefined) => (b == null ? "—" : b ? "是" : "否");
+  const y: (number | null)[] = cp.roe_years ?? [];
+  return (
+    <div className="card">
+      <h2>景氣山頂風險提示 <span className="muted">（{cp.as_of} 時點；資訊提示，不是評級或買賣訊號）</span></h2>
+      {!cp.available ? <div className="muted">不提供：{cp.reason}</div> : (
+        <>
+          {(cp.flags ?? []).length > 0
+            ? <ul>{cp.flags.map((x: string) => <li key={x}><span className="badge WARNING">提示</span> {x}</li>)}</ul>
+            : <div className="muted">目前沒有落入「低本益比＋高營收年增」區，ROE 高峰差也不在全市場前 10%。</div>}
+          <Table rows={[
+            { k: "近四季 ROE／前一年／前兩年", v: `${fmtPct(y[0])}／${fmtPct(y[1])}／${fmtPct(y[2])}`, p: "—" },
+            { k: "ROE 高峰差（近四季 − 前兩年平均）", v: fmtPct(cp.roe_peak_gap), p: fmtPct(cp.roe_peak_gap_percentile, 0) },
+            { k: `本益比（${cp.per_date ?? "—"}）`, v: fmtNum(cp.per), p: `${fmtPct(cp.per_percentile, 0)}（越低越便宜）` },
+            { k: "營收年增（近四季）", v: fmtPct(cp.revenue_yoy), p: fmtPct(cp.revenue_yoy_percentile, 0) },
+            { k: "落入「低本益比＋高營收年增」區（三分位）", v: yn(cp.low_pe_high_growth_zone), p: "—" },
+            { k: "ROE 高峰差位於前 10%", v: yn(cp.peak_gap_top_decile), p: "—" },
+          ]} cols={[["k", "項目"], ["v", "數值", undefined, true], ["p", "全市場百分位", undefined, true]]} />
+          <p className="muted">{cp.definition}</p>
+          {(cp.context ?? []).map((x: string) => <p key={x} className="muted">{x}</p>)}
+        </>)}
     </div>
   );
 }

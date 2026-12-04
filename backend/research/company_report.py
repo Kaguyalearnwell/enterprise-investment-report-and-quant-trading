@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from backend.database.db_manager import DatabaseManager
+from backend.research.cycle_peak import hint as cycle_peak_hint
 from backend.research.financial_metrics import METRICS, metrics_as_of
 from backend.valuation.models import DCFInput, historical_percentile, reverse_dcf_growth
 
@@ -186,6 +187,7 @@ def build(db: DatabaseManager, stock_id: str, as_of: str) -> dict:
         "valuation": val, "market_cap": caps,
         "reverse_dcf": ({"available": False, "reason": "金融業的負債是營業資產，不適用自由現金流折現"} if financial
                         else reverse_dcf_grid(cap, m)),
+        "cycle_peak": cycle_peak_hint(db, stock_id, as_of, financial),
         "not_included": ["評級分數（打分門檻待使用者決定）", "目標價或合理價（需要研究流程提供並記錄假設）"],
     }
     return _clean(rep)
@@ -205,6 +207,24 @@ def _n(x, d=2):
 
 def _bn(x):
     return "—" if _nan(x) else f"{x / 1e8:,.1f}"
+
+
+def cycle_peak_lines(cp: dict) -> list[str]:
+    L = ["## 7. 景氣山頂風險提示（資訊提示，不是評級或買賣訊號）", ""]
+    if not cp.get("available"):
+        return L + [f"- 不提供：{cp.get('reason', '沒有資料')}", ""]
+    y = cp["roe_years"]
+    yn = lambda b: "—" if b is None else ("是" if b else "否")  # noqa: E731
+    L += ["| 項目 | 數值 | 全市場百分位 |", "|---|---|---|",
+          f"| 近四季 ROE／前一年／前兩年 | {_p(y[0])}／{_p(y[1])}／{_p(y[2])} | — |",
+          f"| ROE 高峰差（近四季 − 前兩年平均） | {_p(cp['roe_peak_gap'])} | {_p(cp['roe_peak_gap_percentile'], 0)} |",
+          f"| 本益比（{cp.get('per_date') or '—'}） | {_n(cp['per'])} | {_p(cp['per_percentile'], 0)}（越低越便宜） |",
+          f"| 營收年增（近四季） | {_p(cp['revenue_yoy'])} | {_p(cp['revenue_yoy_percentile'], 0)} |",
+          f"| 落入「低本益比＋高營收年增」區（三分位） | {yn(cp['low_pe_high_growth_zone'])} | — |",
+          f"| ROE 高峰差位於前 10% | {yn(cp['peak_gap_top_decile'])} | — |", ""]
+    L += [f"- ⚠ {x}" for x in cp["flags"]] or ["- 目前沒有落入上述區間。"]
+    L += ["", f"定義：{cp['definition']}（樣本 {cp.get('universe', '—')} 檔有本益比）"] + [f"- {x}" for x in cp["context"]] + [""]
+    return L
 
 
 def render(rep: dict) -> str:
@@ -275,5 +295,6 @@ def render(rep: dict) -> str:
                      + " |")
         L += ["", "解讀方式：把隱含成長率和第 2、3 節的實際成長比較。隱含成長遠高於歷史，代表市場預期很高；"
               "遠低於歷史，代表市場預期保守。這不是買賣訊號。", ""]
-    L += ["## 7. 本報告不包含", ""] + [f"- {x}" for x in rep["not_included"]]
+    L += cycle_peak_lines(rep.get("cycle_peak") or {})
+    L += ["## 8. 本報告不包含", ""] + [f"- {x}" for x in rep["not_included"]]
     return "\n".join(L) + "\n"
