@@ -86,3 +86,50 @@ def test_report_carries_the_hint_and_never_a_rating(db):
     text = render(rep)
     assert "景氣山頂風險提示" in text and "不是評級或買賣訊號" in text and "## 8. 本報告不包含" in text
     assert "score" not in rep and "target_price" not in rep
+
+
+def _months(start: str, values: list[float]) -> list[tuple[str, float]]:
+    p = pd.Period(start, freq="M")
+    return [(str(p + k), v) for k, v in enumerate(values)]
+
+
+def _revenue_rows(sid, months):
+    """Monthly revenue published on the 10th of the next month."""
+    return [{"stock_id": sid, "revenue_month": m, "revenue": v, "create_time": None,
+             "available_from": (pd.Period(m, freq="M") + 1).strftime("%Y-%m-10"),
+             "availability_basis": "fallback_rule", "source": "mock", "ingested_at": NOW} for m, v in months]
+
+
+def test_revenue_momentum_facts_and_point_in_time(db):
+    # 2023-03 .. 2024-03; peak 200 in 2023-12; 2024-03 (published 2024-04-10) is after as_of and must be ignored
+    vals = [100, 100, 100, 100, 100, 100, 120, 150, 180, 200, 150, 100, 999]
+    db.upsert("monthly_revenue", _revenue_rows("1001", _months("2023-03", vals)), track_revisions=False)
+    mo = cycle_peak.hint(db, "1001", AS_OF)["revenue_momentum"]
+    assert mo["available"] and mo["latest_month"] == "2024-02" and mo["latest_revenue"] == 100
+    assert mo["momentum_3m"] == pytest.approx((200 + 150 + 100) / (120 + 150 + 180))
+    assert mo["last3_months"] == ["2023-12", "2024-02"] and mo["prev3_months"] == ["2023-09", "2023-11"]
+    assert mo["peak_month"] == "2023-12" and mo["months_since_peak"] == 2
+    assert mo["drawdown_from_peak"] == pytest.approx(-0.5) and mo["months_in_window"] == 12
+    assert "沒有統計或回測證據" in mo["note"] and "農曆年" in mo["note"]
+    text = render(build(db, "1001", AS_OF))
+    assert "月營收動能（現況事實描述）" in text and "-50.0%" in text and "期末權益" in text
+
+
+def test_revenue_momentum_gap_and_missing(db):
+    months = _months("2023-08", [100, 100, 100, 100, 100, 100, 100])
+    del months[3]                                                       # 2023-11 missing
+    db.upsert("monthly_revenue", _revenue_rows("1002", months), track_revisions=False)
+    mo = cycle_peak.revenue_momentum(db, "1002", AS_OF)
+    assert mo["available"] and mo["momentum_3m"] is None and "不連續" in mo["momentum_reason"]
+    assert cycle_peak.revenue_momentum(db, "1003", AS_OF)["available"] is False
+    # financials get no cycle-peak position, but still the monthly-revenue facts
+    assert "revenue_momentum" in cycle_peak.hint(db, "2801", AS_OF, financial=True)
+
+
+def test_universe_counts_positive_pe_only(db):
+    db.upsert("valuation_daily", [{"stock_id": "1004", "date": "2024-03-29", "per": -5.0, "pbr": 1.0,
+                                   "dividend_yield": 0.0, "source": "mock", "ingested_at": NOW}], track_revisions=False)
+    cycle_peak._CACHE.clear()
+    h = cycle_peak.hint(db, "1001", AS_OF)
+    assert h["universe"] == 5 and h["per_percentile"] == pytest.approx(1 / 5)
+    assert cycle_peak.hint(db, "1004", AS_OF)["low_pe_high_growth_zone"] is False
