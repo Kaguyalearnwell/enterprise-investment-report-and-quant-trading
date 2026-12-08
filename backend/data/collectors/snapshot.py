@@ -8,8 +8,14 @@ Rules
 -----
 * Only common stocks already in `security_master` on the same exchange are written;
   ETFs, warrants and codes unknown to the master are counted and skipped.
-* The snapshot day must be a trading day in `trading_calendar` and not later than
-  `as_of` (before 18:00 Taipei the day is treated as provisional, as for FinMind).
+* The snapshot day must not be later than `as_of` (before 18:00 Taipei the day is
+  treated as provisional, as for FinMind).
+* Calendar: `download reference` loads `trading_calendar` only up to the day it ran.
+  - snapshot day inside the loaded calendar: must be listed there (else a holiday: refused);
+  - snapshot day after the loaded calendar: accepted on a weekday, because the exchange
+    published closing quotes for it. It is added to the calendar only when it is the next
+    weekday after the last loaded day (so no unknown day is skipped); otherwise the
+    calendar is left for `download reference`.
 * A row that already exists from another source (FinMind) is never overwritten; it is
   only compared, so `--dry-run` doubles as a cross-check between the two sources.
 * Coverage is written to `data_download_log` under the FinMind dataset names
@@ -19,6 +25,7 @@ Rules
 """
 from __future__ import annotations
 
+import datetime as dt
 import gzip
 import json
 import logging
@@ -62,6 +69,7 @@ class SnapshotResult:
     kept_existing: int = 0             # rows from another source left untouched
     coverage_logged: int = 0
     gap_not_logged: int = 0            # older days missing: left for the FinMind incremental download
+    calendar_note: str = ""
     compared: int = 0
     mismatches: list[str] = field(default_factory=list)
     unknown_codes: list[str] = field(default_factory=list)
@@ -101,11 +109,8 @@ class SnapshotUpdater:
             res.message = (f"snapshot is for {date}, later than as_of {self.as_of}: the day counts as final only "
                            f"after 18:00 Taipei time; run again after 18:00")
             return res
-        cal = self.db.read_sql("SELECT is_trading_day FROM trading_calendar WHERE exchange='TWSE' AND date=?", (date,))
-        if cal.empty or int(cal["is_trading_day"].iloc[0]) != 1:
-            res.status = "not_trading_day"
-            res.message = (f"{date} is not a trading day in trading_calendar (or the calendar is not loaded that far): "
-                           f"run `download reference` first")
+        in_calendar = self._check_calendar(res, date, dry_run)
+        if res.status == "not_trading_day":
             return res
 
         master = self.db.read_sql("SELECT stock_id, exchange, security_type FROM security_master")
@@ -133,8 +138,42 @@ class SnapshotUpdater:
             res.inserted, res.updated = up.inserted, up.updated
             if kind == "prices":
                 self._update_price_spans(write["stock_id"].tolist())
-        self._log_coverage(res, write["stock_id"].tolist(), log_name, date, http_status)
+        self._log_coverage(res, write["stock_id"].tolist(), log_name, date, http_status, in_calendar)
         return res
+
+    def _check_calendar(self, res: SnapshotResult, date: str, dry_run: bool) -> bool:
+        """True when `date` is (now) in trading_calendar; sets status not_trading_day when refused."""
+        row = self.db.read_sql("SELECT is_trading_day FROM trading_calendar WHERE exchange='TWSE' AND date=?", (date,))
+        if not row.empty:
+            if int(row["is_trading_day"].iloc[0]) == 1:
+                return True
+            res.status, res.message = "not_trading_day", f"{date} is marked as a non-trading day in trading_calendar"
+            return False
+        cal_max = self.db.read_sql("SELECT MAX(date) AS d FROM trading_calendar WHERE exchange='TWSE' "
+                                   "AND is_trading_day=1")["d"].iloc[0]
+        if cal_max is None:
+            res.status, res.message = "not_trading_day", "trading_calendar is empty: run `download reference` first"
+            return False
+        if date <= cal_max:
+            res.status, res.message = "not_trading_day", f"{date} is not in trading_calendar (holiday)"
+            return False
+        if dt.date.fromisoformat(date).weekday() >= 5:
+            res.status = "not_trading_day"
+            res.message = f"{date} is a weekend day after the loaded calendar ({cal_max}): run `download reference`"
+            return False
+        if _next_weekday(cal_max) != date:
+            res.calendar_note = (f"trading_calendar is loaded only to {cal_max}; {date} accepted from the exchange's "
+                                 f"own snapshot, calendar not extended (run `download reference` to fill it)")
+            return False
+        res.calendar_note = f"{date} added to trading_calendar (next weekday after {cal_max}; exchange snapshot)"
+        if dry_run:
+            res.calendar_note = res.calendar_note.replace("added to", "would be added to")
+            return False
+        now = utc_now()
+        self.db.upsert("trading_calendar", [{"date": date, "exchange": ex, "is_trading_day": 1, "session_type": "regular",
+                                             "source": SOURCES[res.exchange], "ingested_at": now}
+                                            for ex in ("TWSE", "TPEX")])
+        return True
 
     # ------------------------------------------------------------------------------------
     @staticmethod
@@ -156,9 +195,13 @@ class SnapshotUpdater:
                 res.mismatches.append(f"{r['stock_id']}: " + "; ".join(bad) + f" (db source {r['source']})")
 
     def _log_coverage(self, res: SnapshotResult, stock_ids: list[str], log_name: str, date: str,
-                      http_status: int) -> None:
+                      http_status: int, in_calendar: bool) -> None:
         prev = self.db.read_sql("SELECT MAX(date) AS d FROM trading_calendar WHERE exchange='TWSE' AND is_trading_day=1 "
                                 "AND date < ?", (date,))["d"].iloc[0]
+        if not in_calendar:
+            # Days between the loaded calendar and `date` are unknown: require coverage up to the previous
+            # weekday (a holiday there only makes this stricter, never hides a gap).
+            prev = max(p for p in (prev, _prev_weekday(date)) if p is not None)
         cov = self.db.read_sql("SELECT stock_id, MAX(end_date) AS cov_end FROM data_download_log WHERE dataset = ? "
                                "AND status IN ('success','empty') GROUP BY stock_id", (log_name,))
         cov_end = dict(zip(cov["stock_id"], cov["cov_end"]))
@@ -188,6 +231,20 @@ class SnapshotUpdater:
                        "http_status": http_status, "data": raw}, fh, ensure_ascii=False)
 
 
+def _next_weekday(d: str) -> str:
+    x = dt.date.fromisoformat(d) + dt.timedelta(days=1)
+    while x.weekday() >= 5:
+        x += dt.timedelta(days=1)
+    return x.isoformat()
+
+
+def _prev_weekday(d: str) -> str:
+    x = dt.date.fromisoformat(d) - dt.timedelta(days=1)
+    while x.weekday() >= 5:
+        x -= dt.timedelta(days=1)
+    return x.isoformat()
+
+
 def format_results(results: list[SnapshotResult]) -> str:
     lines = []
     for r in results:
@@ -198,6 +255,8 @@ def format_results(results: list[SnapshotResult]) -> str:
                      f"compared={r.compared} mismatches={len(r.mismatches)}")
         if r.message:
             lines.append(f"    {r.message}")
+        if r.calendar_note:
+            lines.append(f"    calendar: {r.calendar_note}")
         for x in r.mismatches[:10]:
             lines.append(f"    mismatch {x}")
         if r.unknown_codes:

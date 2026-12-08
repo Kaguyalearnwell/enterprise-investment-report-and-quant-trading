@@ -156,7 +156,9 @@ python -m backend.cli process --all     # 只在要看還原 K 線（Dashboard�
 - 官方 OpenAPI **只提供最新一天**，不能指定日期。哪天沒跑到，那天就交給 FinMind 補（見 5.2），系統會自動辨識缺口。
 - 安全機制：
   - 快照日期晚於「已定稿日」（台北時間 18:00 前的當天）→ 不寫入，狀態 `too_early`。
-  - 快照日期不在交易日曆 → 不寫入，狀態 `not_trading_day`（先跑 `download reference`）。
+  - 交易日曆（`download reference` 只會載到執行當天）：
+    - 快照日期在已載入的範圍內但不在日曆上（休市日）→ 不寫入，狀態 `not_trading_day`。
+    - 快照日期在日曆最後一天之後 → 照常寫入，因為交易所公布了當天的收盤行情。若它正好是日曆最後一天的下一個平日，會順便補進日曆；否則輸出 `calendar: ... not extended` 提示，日曆留給下次 `download reference` 補齊。
   - 只寫入 `security_master` 裡同一市場的普通股；ETF、權證、不認得的代號略過並計數。
   - 已由 FinMind 寫入的同一天資料**不覆蓋**，只做比對。
 - 想先看結果、不寫入：`snapshot --dry-run`。它會把快照和資料庫裡同一天的資料逐檔比對，列出不一致的股票，可用來交叉檢查兩個來源。
@@ -504,7 +506,8 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 | 想換資料庫位置 | — | 在 `.env` 加 `TQS_DB_PATH=路徑` |
 | `snapshot` 顯示 `too_early` | 官方已公布當天資料，但台北時間還沒到 18:00 | 18:00 後或隔天早上再跑 |
 | `snapshot` 的上市日期比上櫃早一天 | 證交所 OpenAPI 晚上更新較慢 | 正常；隔天早上再跑一次就會補上 |
-| `snapshot` 顯示 `not_trading_day` | 交易日曆沒載到那天 | `download reference` 後重跑 |
+| `snapshot` 顯示 `not_trading_day` | 那天是休市日，或日曆完全沒有資料 | 日曆為空時先跑 `download reference` |
+| `snapshot` 出現 `calendar: ... not extended` | 日曆落後超過一個交易日 | 資料照常寫入；有空時跑 `download reference` 補齊日曆 |
 | `snapshot` 的 `gap_not_logged` 很多 | 那些股票在前一交易日之前有缺口 | 跑一次 `download prices --all`、`download per --all` 補齊，之後就會接上 |
 
 ---

@@ -165,3 +165,46 @@ def test_coverage_logged_only_when_contiguous(db):
     dl = Downloader(db, NoProvider(), as_of="2026-12-07", fundamentals_cfg={})
     assert dl.plan("prices", "2330", "2013-01-01", "2026-12-07") == []                              # nothing to fetch
     assert dl.plan("prices", "3037", "2013-01-01", "2026-12-07") == [("2026-11-26", "2026-12-07")]  # gap refetched
+
+
+def _cut_calendar(db, last):
+    db.conn.execute("DELETE FROM trading_calendar WHERE date > ?", (last,))
+    db.conn.commit()
+
+
+def test_calendar_behind_is_extended_when_contiguous(db):
+    """`download reference` cuts the calendar at the day it ran. A snapshot for the next weekday
+    is accepted (the exchange published quotes for it) and appended to the calendar."""
+    _cut_calendar(db, "2026-12-04")                                    # Friday
+    db.log_download("TaiwanStockPrice", "2330", "2013-01-01", "2026-12-04", "success", row_count=100)
+    up = SnapshotUpdater(db, FakeAPI(), as_of="2026-12-08")
+    dry = up.update("TWSE", "prices", dry_run=True)
+    assert dry.status == "dry_run" and "would be added" in dry.calendar_note
+    assert db.read_sql("SELECT COUNT(*) n FROM trading_calendar WHERE date='2026-12-07'").n[0] == 0
+    r = up.update("TWSE", "prices")                                    # Monday 12-07
+    assert r.status == "ok" and r.inserted == 3 and "added to trading_calendar" in r.calendar_note
+    cal = db.read_sql("SELECT exchange, source FROM trading_calendar WHERE date='2026-12-07' ORDER BY 1")
+    assert cal.exchange.tolist() == ["TPEX", "TWSE"] and set(cal.source) == {"twse_openapi"}
+    assert r.coverage_logged == 1                                      # 2330: 12-04 -> 12-07 contiguous
+    r2 = up.update("TPEX", "prices")                                   # Tuesday 12-08 follows 12-07
+    assert r2.status == "ok" and "added to" in r2.calendar_note
+
+
+def test_calendar_far_behind_accepts_but_does_not_extend(db):
+    _cut_calendar(db, "2026-12-03")                                    # Thursday; 12-04 and 12-07 unknown
+    db.log_download("TaiwanStockPrice", "6488", "2013-01-01", "2026-12-07", "success", row_count=100)
+    db.log_download("TaiwanStockPrice", "2073", "2013-01-01", "2026-12-04", "success", row_count=100)
+    r = SnapshotUpdater(db, FakeAPI(), as_of="2026-12-08").update("TPEX", "prices")
+    assert r.status == "ok" and r.inserted == 2 and "not extended" in r.calendar_note
+    assert db.read_sql("SELECT MAX(date) d FROM trading_calendar").d[0] == "2026-12-03"
+    # previous weekday (12-07) is required: 6488 is contiguous, 2073 stops at 12-04 -> gap kept visible
+    assert r.coverage_logged == 1 and r.gap_not_logged == 1
+
+
+def test_weekend_after_calendar_refused(db):
+    class SaturdayAPI(FakeAPI):
+        def fetch(self, exchange, kind):
+            return [{**x, "Date": "1151205"} for x in rows(exchange, kind)], 200
+    _cut_calendar(db, "2026-12-04")
+    r = SnapshotUpdater(db, SaturdayAPI(), as_of="2026-12-08").update("TWSE", "prices")
+    assert r.status == "not_trading_day"
