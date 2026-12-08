@@ -25,6 +25,7 @@ import pandas as pd
 from backend.config.data_sources import (FINMIND_API_URL, FINMIND_DATASETS, FINMIND_REQUESTS_PER_HOUR,
                                          OFFICIAL_SNAPSHOT_ENDPOINTS, TPEX_DAILY_QUOTES_URL)
 from backend.data.normalizers.adjustments import adjust_prices
+from backend.data.providers.official_exrights import TPEX_EXDAILYQ_URL, TWSE_TWT49U_URL
 from backend.data.normalizers.listing import resolve_listing
 from backend.data.normalizers.price_limits import compute_limits
 from backend.data.normalizers.trading_status import infer_status
@@ -201,4 +202,17 @@ def seed_source_registry(db: DatabaseManager, verified_on: str = "2026-11-27") -
                                   "dates in ROC format",
             "verification": "live call (backend/data/collectors/snapshot.py)", "verified_on": "2026-12-08",
             "target_table": "daily_prices_raw" if kind == "prices" else "valuation_daily", "updated_at": now})
+    for sid, name, ex, url in [
+            ("official:twse_twt49u", "除權除息計算結果表 (TWT49U)", "TWSE", TWSE_TWT49U_URL),
+            ("official:tpex_exdailyq", "除權除息計算結果表 (exDailyQ)", "TPEx", TPEX_EXDAILYQ_URL)]:
+        rows.append({
+            "source_id": sid, "name": name, "provider": f"{ex} (official)", "access_method": "HTTPS JSON (no token)",
+            "endpoint": url, "tier_required": "public", "coverage_start": "2003-05-05" if ex == "TWSE" else None,
+            "coverage_note": "any date range (client requests at most 31 days at a time)", "fields": None,
+            "usage_limits": "undocumented; www.twse.com.tw answers rapid requests with an HTML block page; "
+                            "client waits >= 4 s and retries",
+            "update_frequency": "daily", "completeness_notes": "includes ETFs; used only to choose which stocks "
+                                                               "to refresh from FinMind (not written to corporate_actions)",
+            "verification": "live call (backend/data/collectors/exrights.py)", "verified_on": "2026-12-08",
+            "target_table": "corporate_action_events", "updated_at": now})
     return db.upsert("data_source_registry", rows).written

@@ -14,7 +14,7 @@ import logging
 import sqlite3
 from dataclasses import dataclass
 
-from backend.database.schema import SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7
+from backend.database.schema import SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +41,7 @@ MIGRATIONS: tuple[Migration, ...] = (
               tuple(SCHEMA_V5)),
     Migration(6, "experiment_registry, experiment_trials", tuple(SCHEMA_V6)),
     Migration(7, "fundamentals: financial_statements, monthly_revenue, dividend_policy, valuation_daily", tuple(SCHEMA_V7)),
+    Migration(8, "corporate_action_events (official ex-rights lists + price-change discrepancies)", tuple(SCHEMA_V8)),
 )
 
 

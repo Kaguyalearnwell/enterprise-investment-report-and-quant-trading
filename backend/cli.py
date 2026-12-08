@@ -9,6 +9,7 @@ Examples
     python -m backend.cli download all                           # reference + prices + dividends, whole universe
     python -m backend.cli snapshot                               # daily: official OpenAPI, whole market, 4 requests
     python -m backend.cli snapshot --dry-run                     # compare with rows already in the database only
+    python -m backend.cli download dividends --incremental       # FinMind only for stocks with an ex-rights event
     python -m backend.cli status
     python -m backend.cli process --stocks 2330          # adjusted prices, limits, status, weekly bars
     python -m backend.cli validate --stocks 2330         # data-quality report -> reports/data_quality/
@@ -25,18 +26,22 @@ import datetime as dt
 import logging
 import sys
 
+from backend.backtesting.backtester import Backtester
 from backend.config.settings import get_settings
+from backend.config.strategy_config import load_config
+from backend.core.logger import setup_logging
 from backend.data.collectors.downloader import DATASETS, Downloader, default_as_of
+from backend.data.collectors.exrights import ExRightsRadar, RadarResult, format_radar
 from backend.data.collectors.snapshot import SnapshotUpdater, format_results
 from backend.data.pipeline import DataPipeline, seed_source_registry
-from backend.data.providers.official_provider import TPExProvider
-from backend.data.validators.survivorship_audit import SurvivorshipAudit, write_survivorship_report
-from backend.config.strategy_config import load_config
-from backend.strategies.runner import SignalRunner, daily_screen, explain
-from backend.backtesting.backtester import Backtester
 from backend.data.providers.finmind_provider import FinMindProvider
+from backend.data.providers.official_provider import TPExProvider
+from backend.data.validators.survivorship_audit import (
+    SurvivorshipAudit,
+    write_survivorship_report,
+)
 from backend.database.db_manager import DatabaseManager
-from backend.core.logger import setup_logging
+from backend.strategies.runner import SignalRunner, daily_screen, explain
 
 DEFAULT_START = "2013-01-01"   # weekly MA55 needs ~57 weeks of warm-up before a 2015 backtest start
 log = logging.getLogger("main")
@@ -59,6 +64,10 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument("--start", default=DEFAULT_START)
     d.add_argument("--end", default=None, help="default: last final trading day (today after 18:00 Taipei, else yesterday)")
     d.add_argument("--force", action="store_true", help="re-download even if already covered")
+    d.add_argument("--incremental", action="store_true",
+                   help="dividends only: find stocks with an ex-rights/ex-dividend event in the official TWSE/TPEx "
+                        "lists or flagged by snapshot, and ask FinMind only for those")
+    d.add_argument("--dry-run", action="store_true", help="with --incremental: list the events; no FinMind requests")
 
     sn = sub.add_parser("snapshot", help="daily after-close update of prices and P/E-P/B from the official "
                                          "TWSE/TPEx OpenAPI (latest trading day, whole market, no token)")
@@ -226,6 +235,11 @@ def main(argv: list[str] | None = None) -> int:
         log.warning("FINMIND_TOKEN not set: anonymous limit 300 requests/hour")
     dl = Downloader(db, FinMindProvider(token=s.finmind_token), raw_dir=s.raw_dir, as_of=as_of)
     what = args.what
+    if args.incremental:
+        if what != "dividends":
+            log.error("--incremental is only available for `download dividends`")
+            return 2
+        return _dividends_incremental(db, dl, as_of, args.dry_run)
     if what in ("reference", "all"):
         for k, v in dl.sync_reference(args.start).items():
             log.info("reference %-28s %s", k, v)
@@ -255,6 +269,21 @@ def main(argv: list[str] | None = None) -> int:
         if summ.failed or summ.gated:
             rc = 1
     return rc
+
+
+def _dividends_incremental(db: DatabaseManager, dl: Downloader, as_of: str, dry_run: bool) -> int:
+    def fetch(sid: str, start: str, end: str, with_capital_reductions: bool) -> None:
+        for ds in ["dividends"] + (["capital_reductions"] if with_capital_reductions else []):
+            summ = dl.download(ds, [sid], start, end, force=True)
+            if summ.failed or summ.gated:
+                raise RuntimeError(f"{ds}: {summ.failures[:1] or 'gated'}")
+
+    radar = ExRightsRadar(db, as_of=as_of)
+    res = RadarResult()
+    radar.scan(res, dry_run=dry_run)
+    radar.resolve(res, fetch, process=DataPipeline(db, as_of).process, dry_run=dry_run)
+    print(format_radar(res, dry_run))
+    return 1 if res.errors else 0
 
 
 if __name__ == "__main__":

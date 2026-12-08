@@ -60,7 +60,9 @@ class DatabaseManager:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path, isolation_level=None)   # explicit transactions only
+        # explicit transactions only; wait up to 30 s for another writer (e.g. a FinMind download running
+        # while the daily snapshot starts) instead of failing with "database is locked" after the 5 s default
+        self.conn = sqlite3.connect(self.path, isolation_level=None, timeout=30.0)
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.execute("PRAGMA synchronous = NORMAL")

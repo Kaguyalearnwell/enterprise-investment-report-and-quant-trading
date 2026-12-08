@@ -88,11 +88,31 @@ def normalize_prices(rows: list[dict], exchange: str) -> pd.DataFrame:
     return df.astype(object).where(df.notna(), None)
 
 
+def price_changes(rows: list[dict], exchange: str) -> pd.DataFrame:
+    """Close and the exchange's own 漲跌 (Change) per stock, for the corporate-action radar.
+
+    `change` is the numeric value (None if not a number); `change_text` keeps the raw string so a
+    marker such as the 'X' TWSE prints on ex-rights days (e.g. 'X0.00') is not lost.
+    """
+    c = _PRICE_COLS[exchange]
+    out = []
+    for r in rows:
+        text = str(r.get("Change", "") or "").strip()
+        out.append({"stock_id": str(r[c["code"]]).strip(), "close": num(r.get(c["close"])),
+                    "change": num(text.removeprefix("+")), "change_text": text})
+    return pd.DataFrame(out, columns=["stock_id", "close", "change", "change_text"])
+
+
+def _positive(v: float | None) -> float | None:
+    return v if v is not None and v > 0 else None
+
+
 def normalize_valuation(rows: list[dict], exchange: str) -> pd.DataFrame:
+    """P/E <= 0 (or missing) is stored as NULL: there is no meaningful P/E without positive earnings."""
     c = _PER_COLS[exchange]
     date = snapshot_date(rows)
     df = pd.DataFrame([{"stock_id": str(r[c["code"]]).strip(), "date": date,
-                        "per": num(r.get(c["per"])), "pbr": num(r.get(c["pbr"])),
+                        "per": _positive(num(r.get(c["per"]))), "pbr": num(r.get(c["pbr"])),
                         "dividend_yield": num(r.get(c["dividend_yield"])), "source": SOURCES[exchange]}
                        for r in rows])
     return df.astype(object).where(df.notna(), None)
