@@ -7,6 +7,8 @@ Examples
     python -m backend.cli download prices --stocks 2330 2317     # specific stocks
     python -m backend.cli download prices --all --limit 10       # first 10 stocks of the universe
     python -m backend.cli download all                           # reference + prices + dividends, whole universe
+    python -m backend.cli snapshot                               # daily: official OpenAPI, whole market, 4 requests
+    python -m backend.cli snapshot --dry-run                     # compare with rows already in the database only
     python -m backend.cli status
     python -m backend.cli process --stocks 2330          # adjusted prices, limits, status, weekly bars
     python -m backend.cli validate --stocks 2330         # data-quality report -> reports/data_quality/
@@ -25,6 +27,7 @@ import sys
 
 from backend.config.settings import get_settings
 from backend.data.collectors.downloader import DATASETS, Downloader, default_as_of
+from backend.data.collectors.snapshot import SnapshotUpdater, format_results
 from backend.data.pipeline import DataPipeline, seed_source_registry
 from backend.data.providers.official_provider import TPExProvider
 from backend.data.validators.survivorship_audit import SurvivorshipAudit, write_survivorship_report
@@ -56,6 +59,12 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument("--start", default=DEFAULT_START)
     d.add_argument("--end", default=None, help="default: last final trading day (today after 18:00 Taipei, else yesterday)")
     d.add_argument("--force", action="store_true", help="re-download even if already covered")
+
+    sn = sub.add_parser("snapshot", help="daily after-close update of prices and P/E-P/B from the official "
+                                         "TWSE/TPEx OpenAPI (latest trading day, whole market, no token)")
+    sn.add_argument("--only", nargs="+", choices=["prices", "per"], default=["prices", "per"])
+    sn.add_argument("--market", nargs="+", choices=["TWSE", "TPEX"], default=["TWSE", "TPEX"])
+    sn.add_argument("--dry-run", action="store_true", help="fetch and compare with the database; write nothing")
 
     for name, hlp in [("process", "build adjusted prices, limits, status, weekly bars"),
                       ("validate", "run data-quality checks and write a report")]:
@@ -125,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     as_of = default_as_of()
+    if args.cmd == "snapshot":
+        results = SnapshotUpdater(db, raw_dir=s.raw_dir, as_of=as_of).run(args.only, args.market, args.dry_run)
+        print(format_results(results))
+        return 0 if all(r.status in ("ok", "dry_run") for r in results) else 1
     if args.cmd in ("process", "validate"):
         pipe = DataPipeline(db, as_of)
         ids = args.stocks or db.read_sql("SELECT DISTINCT stock_id FROM daily_prices_raw ORDER BY 1").stock_id.tolist()

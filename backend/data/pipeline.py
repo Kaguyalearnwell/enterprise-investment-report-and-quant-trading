@@ -22,7 +22,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.config.data_sources import FINMIND_API_URL, FINMIND_DATASETS, FINMIND_REQUESTS_PER_HOUR, TPEX_DAILY_QUOTES_URL
+from backend.config.data_sources import (FINMIND_API_URL, FINMIND_DATASETS, FINMIND_REQUESTS_PER_HOUR,
+                                         OFFICIAL_SNAPSHOT_ENDPOINTS, TPEX_DAILY_QUOTES_URL)
 from backend.data.normalizers.adjustments import adjust_prices
 from backend.data.normalizers.listing import resolve_listing
 from backend.data.normalizers.price_limits import compute_limits
@@ -188,4 +189,16 @@ def seed_source_registry(db: DatabaseManager, verified_on: str = "2026-11-27") -
         "update_frequency": None, "completeness_notes": "BLOCKED from the development environment (WAF)",
         "verification": "live call returned the WAF block page", "verified_on": verified_on,
         "target_table": None, "updated_at": now})
+    for (ex, kind), url in OFFICIAL_SNAPSHOT_ENDPOINTS.items():
+        rows.append({
+            "source_id": f"openapi:{ex.lower()}_{kind}", "name": url.rsplit("/", 1)[-1],
+            "provider": f"{ex} OpenAPI (official)", "access_method": "HTTPS JSON (no token)", "endpoint": url,
+            "tier_required": "public", "coverage_start": None,
+            "coverage_note": "latest trading day only; no date parameter",
+            "fields": None, "usage_limits": "undocumented; client waits >= 1 s between requests",
+            "update_frequency": "daily after close (TWSE observed still on the previous day at 19:50 Taipei)",
+            "completeness_notes": "whole exchange incl. ETFs; only common stocks in security_master are written; "
+                                  "dates in ROC format",
+            "verification": "live call (backend/data/collectors/snapshot.py)", "verified_on": "2026-12-08",
+            "target_table": "daily_prices_raw" if kind == "prices" else "valuation_daily", "updated_at": now})
     return db.upsert("data_source_registry", rows).written

@@ -64,3 +64,15 @@ FINMIND_DATASETS: dict[str, DatasetSpec] = {
 
 # TaiwanStockInfo.industry_category values that are not industries (FinMind SDK source comment).
 NOT_INDUSTRY_CATEGORY = ("電子工業", "化學生技醫療", "創新板股票", "創新版股票")
+
+# Official exchange OpenAPI (verified 2026-12-08, reachable without a token): whole-market snapshot of the
+# LATEST trading day only (no date parameter); dates in ROC format "1151207" = 2026-12-07.
+TWSE_OPENAPI_URL = "https://openapi.twse.com.tw/v1"
+TPEX_OPENAPI_URL = "https://www.tpex.org.tw/openapi/v1"
+OFFICIAL_SNAPSHOT_ENDPOINTS = {
+    # (exchange, kind): URL
+    ("TWSE", "prices"): f"{TWSE_OPENAPI_URL}/exchangeReport/STOCK_DAY_ALL",
+    ("TWSE", "per"): f"{TWSE_OPENAPI_URL}/exchangeReport/BWIBBU_ALL",
+    ("TPEX", "prices"): f"{TPEX_OPENAPI_URL}/tpex_mainboard_quotes",
+    ("TPEX", "per"): f"{TPEX_OPENAPI_URL}/tpex_mainboard_peratio_analysis",
+}
