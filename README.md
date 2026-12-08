@@ -27,7 +27,8 @@
 | 決策審查與定期檢討 | [`prompts/04_cio_multi_strategy_governance.md`](prompts/04_cio_multi_strategy_governance.md) | 模式 A：新假設守門。模式 B：衛星個股或核心配置決策前審查（評分卡、事前驗屍）。模式 C：月／季檢討（決策品質矩陣、治理決議）。附決策日誌模板 |
 | 買方個股研究 Prompt | [`prompts/01_buyside_equity_research.md`](prompts/01_buyside_equity_research.md) | 市場預期差、財報品質、估值交叉驗證、多空辯論 |
 | TradingView 指標 | [`tradingview/`](tradingview/) | Pine v6 視覺化指標（均線、布林、週線趨勢），只看圖，不交易 |
-| 資料管線 | `python -m backend.cli download` → `process` → `validate` | FinMind（授權 token）＋證交所、櫃買中心官方資料；含已下市股票、財報可用日推定、資料品質判定 |
+| 每日更新 | `python -m backend.cli snapshot` | 證交所／櫃買中心官方 OpenAPI，4 次請求取得全市場最新一天的日線與本益比，不耗 FinMind 額度 |
+| 資料管線 | `python -m backend.cli download` → `process` → `validate` | FinMind（授權 token）負責歷史、補缺口、除權息、財報；含已下市股票、財報可用日推定、資料品質判定 |
 
 安裝與每日使用：[`docs/INSTALL.md`](docs/INSTALL.md)、[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)。
 

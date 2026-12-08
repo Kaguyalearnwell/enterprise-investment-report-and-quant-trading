@@ -141,28 +141,68 @@ python -m backend.cli version "initial full load"
 
 ## 5. 每日例行更新
 
-台股每日資料在 **台北時間 17:30** 後才定稿。請在 **18:00 之後**執行（若早於 18:00，系統只會更新到前一個交易日，這是刻意的保護）。
+FinMind 免費方案只能逐檔下載，全市場股價＋本益比每天要 4,000 多次請求（約 7 小時）。
+所以每天的最新一天改用**證交所／櫃買中心官方 OpenAPI**：免費、不用 token，**4 次請求就拿到全市場**（約 10 秒）。
+FinMind 改成只負責歷史資料、補缺口、除權息與財報。
+
+### 5.1 每個交易日（約 1 分鐘）
 
 ```bash
-python -m backend.cli download reference
-python -m backend.cli download prices --all
-python -m backend.cli download dividends --all
-python -m backend.cli process --all
-python -m backend.cli validate --all
-python -m backend.cli signals compute --all
-python -m backend.cli signals list               # 最新一天的 E 版本研究訊號
-python -m backend.cli version "daily update"
+python -m backend.cli snapshot          # 上市＋上櫃：未還原日線、本益比／股價淨值比／殖利率
+python -m backend.cli process --all     # 只在要看還原 K 線（Dashboard）時需要
 ```
 
-- 每次更新會重新下載最後 7 天，如果資料商修正了過去的數字，舊值會保存在 `data_revisions` 表，不會無聲覆蓋。
-- 已下市且資料已完整的股票不會再下載。
+- **建議在隔天早上開盤前執行**。實測 2026-12-08 台北時間 19:50，櫃買中心已是當天資料，證交所 OpenAPI 仍停在前一個交易日；隔天早上兩邊都會是前一交易日的定稿資料。
+- 官方 OpenAPI **只提供最新一天**，不能指定日期。哪天沒跑到，那天就交給 FinMind 補（見 5.2），系統會自動辨識缺口。
+- 安全機制：
+  - 快照日期晚於「已定稿日」（台北時間 18:00 前的當天）→ 不寫入，狀態 `too_early`。
+  - 快照日期不在交易日曆 → 不寫入，狀態 `not_trading_day`（先跑 `download reference`）。
+  - 只寫入 `security_master` 裡同一市場的普通股；ETF、權證、不認得的代號略過並計數。
+  - 已由 FinMind 寫入的同一天資料**不覆蓋**，只做比對。
+- 想先看結果、不寫入：`snapshot --dry-run`。它會把快照和資料庫裡同一天的資料逐檔比對，列出不一致的股票，可用來交叉檢查兩個來源。
+
+輸出每個市場、每種資料各一行，例如：
+
+```
+[TWSE prices] ok date=2026-12-07 snapshot=1395 common=1091 inserted=1091 ... coverage_logged=1085 gap_not_logged=6 ...
+```
+
+| 欄位 | 意思 |
+|---|---|
+| `status` | `ok` 已寫入；`dry_run` 只比對；`too_early`、`not_trading_day` 見上；`failed` 連線或格式錯誤 |
+| `snapshot` / `common` | 官方回傳的總筆數／其中屬於本市場普通股的筆數 |
+| `inserted` / `updated` / `kept_existing` | 新增／更新（同來源重跑）／已有 FinMind 資料而保留不動 |
+| `coverage_logged` | 已記入下載紀錄的股票：之後 `download prices --all` 會把這天視為已下載 |
+| `gap_not_logged` | 這檔在前一交易日之前還有缺口（或從未用 FinMind 下載過）：資料照寫，但**不記為已下載**，讓 FinMind 補缺口時一起處理 |
+| `compared` / `mismatches` | 與資料庫既有同日資料比對的筆數／不一致筆數（本益比空值與 0 視為相同） |
+| `not_in_master` | 股票清單裡沒有的代號（多為新上市或 ETF）；定期跑 `download reference` 更新清單 |
+
+### 5.2 每週一次（或漏跑幾天後）：FinMind 補缺口、清單、除權息
+
+```bash
+python -m backend.cli download reference          # 股票清單、交易日曆（幾次請求）
+python -m backend.cli download prices --all       # 只補缺口；每天都有跑 snapshot 的股票會直接略過
+python -m backend.cli download per --all          # 同上
+python -m backend.cli download dividends --all    # 除權息仍需逐檔（約 2,200 次請求，免費額度約 4 小時）
+python -m backend.cli process --all
+```
+
+- 除權息會影響還原價。除權息旺季（6–9 月）建議每週跑；其他月份每月一次即可。
+- 每次 FinMind 更新會重新下載最後 7 天；若與快照數值不同，舊值保存在 `data_revisions`，不會無聲覆蓋。
+
+### 5.3 每月 10 日後／每季財報公布後
+
+```bash
+python -m backend.cli download revenue --all        # 月營收（每月 10 日前公布）
+python -m backend.cli download fundamentals --all   # 財報（季報公布後，建議整晚跑）
+```
 
 **自動排程**（擇一）：
 
-- **Windows**：「工作排程器」→ 建立基本工作 → 每天 18:30 → 動作「啟動程式」，指向一個包含上述指令的 `.bat` 檔。
+- **Windows**：「工作排程器」→ 建立基本工作 → 每個工作日 08:00 → 動作「啟動程式」，指向一個包含 5.1 指令的 `.bat` 檔。
 - **macOS / Linux**：`crontab -e` 加入一行（路徑改成你的）：
   ```
-  30 18 * * 1-5 cd /path/to/repo && .venv/bin/python -m backend.cli download prices --all >> reports/logs/cron.log 2>&1
+  0 8 * * 1-6 cd /path/to/repo && .venv/bin/python -m backend.cli snapshot >> reports/logs/cron.log 2>&1
   ```
 
 ---
@@ -210,6 +250,20 @@ python -m backend.cli download <類型> [--stocks 代號 ... | --all] [選項]
 | `--force` | 忽略下載紀錄，重新下載 | 關閉 |
 
 > 起始日 2013-01-01 是刻意的：週線 SMA55 需要約 57 週暖機，才能從 2015 年開始回測。
+
+**官方 OpenAPI 每日快照**（不用 FinMind 額度，見第 5 節）：
+
+```
+python -m backend.cli snapshot [--only prices per] [--market TWSE TPEX] [--dry-run]
+```
+
+| 選項 | 說明 | 預設 |
+|---|---|---|
+| `--only prices` / `--only per` | 只更新日線或只更新本益比 | 兩者 |
+| `--market TWSE` / `--market TPEX` | 只更新上市或上櫃 | 兩者 |
+| `--dry-run` | 只抓取並與資料庫比對，不寫入 | 關閉 |
+
+原始回應保存在 `data/raw/official_openapi/<市場>_<類型>/<日期>.json.gz`；`source` 欄位為 `twse_openapi` 或 `tpex_openapi`。
 
 ### 6.3 策略訊號
 
@@ -448,6 +502,10 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 | `database is locked` | 同時執行兩個會寫入資料庫的指令 | 一次只執行一個指令 |
 | 測試沒有全部通過 | 環境或版本不符 | 確認 Python ≥ 3.11、已 `pip install -r requirements.txt` |
 | 想換資料庫位置 | — | 在 `.env` 加 `TQS_DB_PATH=路徑` |
+| `snapshot` 顯示 `too_early` | 官方已公布當天資料，但台北時間還沒到 18:00 | 18:00 後或隔天早上再跑 |
+| `snapshot` 的上市日期比上櫃早一天 | 證交所 OpenAPI 晚上更新較慢 | 正常；隔天早上再跑一次就會補上 |
+| `snapshot` 顯示 `not_trading_day` | 交易日曆沒載到那天 | `download reference` 後重跑 |
+| `snapshot` 的 `gap_not_logged` 很多 | 那些股票在前一交易日之前有缺口 | 跑一次 `download prices --all`、`download per --all` 補齊，之後就會接上 |
 
 ---
 
@@ -460,6 +518,7 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 - **無成交日之後的參考價**可能與官方不同（只影響成交稀少的股票）。
 - **推斷的上市日**可能比實際早 1–3 週（不影響交易，因策略需長暖機期）。
 - FinMind 免費額度：文件寫 600 次／小時，實際可能更少；全市場首次下載需要一整個晚上。
+- 官方 OpenAPI 只提供最新一天，且沒有除權息結果、現金流量表；這些仍需 FinMind。
 
 ---
 

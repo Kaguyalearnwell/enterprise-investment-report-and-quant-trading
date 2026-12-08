@@ -92,23 +92,26 @@ python -m backend.cli process --stocks 2330 2317 3068 6022 1333 5326 6488 5347 2
 python -m backend.cli validate --stocks 2330 2317 3068 6022 1333 5326 6488 5347 2881 1101
 ```
 
-## 5. 每日更新（約 4 小時，建議每天台北時間 18:00 之後）
+## 5. 每日更新（約 1 分鐘，建議每個交易日隔天早上開盤前）
+
+```bash
+python -m backend.cli snapshot          # 官方 OpenAPI：全市場日線＋本益比，4 次請求，不耗 FinMind 額度
+python -m backend.cli process --all     # 要看還原 K 線時才需要
+```
+
+每週一次（或漏跑幾天後）用 FinMind 補缺口與除權息：
 
 ```bash
 python -m backend.cli download reference
 python -m backend.cli download prices --all
+python -m backend.cli download per --all
 python -m backend.cli download dividends --all
 python -m backend.cli process --all
-python -m backend.cli validate --all
-python -m backend.cli signals compute --all
-python -m backend.cli signals list
-python -m backend.cli version "daily update"
 ```
 
-- 台北時間 18:00 前執行時，系統只會抓到「前一個交易日」為止（FinMind 17:30 才更新當日資料，避免存到未定稿的 K 棒）。
-- 每次更新會重新下載最後 7 天，若資料商修正了數字，舊值會保存在 `data_revisions`。
-
-**排程**：Windows 用「工作排程器」，macOS / Linux 用 `cron`，每個交易日 18:30 執行上面的指令。
+- 官方 OpenAPI 只給最新一天；漏跑的日子由 FinMind 補，系統會自動辨識缺口。
+- 台北時間 18:00 前，系統不會存入當天資料（避免未定稿的 K 棒）。
+- 詳細說明、輸出欄位與排程方式見 [`USER_GUIDE.md`](USER_GUIDE.md) 第 5 節。
 
 ## 6. 常見問題
 

@@ -1,0 +1,67 @@
+[
+ {
+  "Date": "1151207",
+  "Code": "00400A",
+  "Name": "主動國泰動能高息",
+  "TradeVolume": "46330759",
+  "TradeValue": "514379634",
+  "OpeningPrice": "11.49",
+  "HighestPrice": "11.49",
+  "LowestPrice": "10.99",
+  "ClosingPrice": "11.00",
+  "Change": "-0.9100",
+  "Transaction": "8867"
+ },
+ {
+  "Date": "1151207",
+  "Code": "00689R",
+  "Name": "國泰20年美債反1",
+  "TradeVolume": "8",
+  "TradeValue": "186",
+  "OpeningPrice": "",
+  "HighestPrice": "",
+  "LowestPrice": "",
+  "ClosingPrice": "",
+  "Change": "0.0000",
+  "Transaction": "1"
+ },
+ {
+  "Date": "1151207",
+  "Code": "1101",
+  "Name": "台泥",
+  "TradeVolume": "14394356",
+  "TradeValue": "351490076",
+  "OpeningPrice": "24.55",
+  "HighestPrice": "24.60",
+  "LowestPrice": "24.25",
+  "ClosingPrice": "24.35",
+  "Change": "-0.3500",
+  "Transaction": "5030"
+ },
+ {
+  "Date": "1151207",
+  "Code": "2330",
+  "Name": "台積電",
+  "TradeVolume": "34631897",
+  "TradeValue": "75308842550",
+  "OpeningPrice": "2215.00",
+  "HighestPrice": "2235.00",
+  "LowestPrice": "2140.00",
+  "ClosingPrice": "2140.00",
+  "Change": "-120.0000",
+  "Transaction": "243917"
+ },
+ {
+  "Date": "1151207",
+  "Code": "3037",
+  "Name": "欣興",
+  "TradeVolume": "13915727",
+  "TradeValue": "9946769660",
+  "OpeningPrice": "731.00",
+  "HighestPrice": "745.00",
+  "LowestPrice": "710.00",
+  "ClosingPrice": "710.00",
+  "Change": "-78.0000",
+  "Transaction": "37726"
+ }
+]
