@@ -148,8 +148,9 @@ FinMind 改成只負責歷史資料、補缺口、除權息與財報。
 ### 5.1 每個交易日（約 1 分鐘）
 
 ```bash
-python -m backend.cli snapshot          # 上市＋上櫃：未還原日線、本益比／股價淨值比／殖利率
-python -m backend.cli process --all     # 只在要看還原 K 線（Dashboard）時需要
+python -m backend.cli snapshot                          # 上市＋上櫃：未還原日線、本益比／股價淨值比／殖利率
+python -m backend.cli download dividends --incremental  # 只對有除權息的股票問 FinMind，並重算它們的還原價
+python -m backend.cli process --all                     # 只在要看還原 K 線（Dashboard）時需要
 ```
 
 - **建議在隔天早上開盤前執行**。實測 2026-12-08 台北時間 19:50，櫃買中心已是當天資料，證交所 OpenAPI 仍停在前一個交易日；隔天早上兩邊都會是前一交易日的定稿資料。
@@ -176,20 +177,43 @@ python -m backend.cli process --all     # 只在要看還原 K 線（Dashboard�
 | `inserted` / `updated` / `kept_existing` | 新增／更新（同來源重跑）／已有 FinMind 資料而保留不動 |
 | `coverage_logged` | 已記入下載紀錄的股票：之後 `download prices --all` 會把這天視為已下載 |
 | `gap_not_logged` | 這檔在前一交易日之前還有缺口（或從未用 FinMind 下載過）：資料照寫，但**不記為已下載**，讓 FinMind 補缺口時一起處理 |
-| `compared` / `mismatches` | 與資料庫既有同日資料比對的筆數／不一致筆數（本益比空值與 0 視為相同） |
+| `compared` / `mismatches` | 與資料庫既有同日資料比對的筆數／不一致筆數（本益比、殖利率的空值與 0 視為相同：證交所對無本益比、無配息留空，FinMind 填 0） |
 | `not_in_master` | 股票清單裡沒有的代號（多為新上市或 ETF）；定期跑 `download reference` 更新清單 |
+| `possible corporate action ...` | 收盤價 − 前一日收盤價 ≠ 交易所公布的漲跌（或漲跌欄有 `X` 除權息標記）的普通股，已排入下一次 `download dividends --incremental` |
 
-### 5.2 每週一次（或漏跑幾天後）：FinMind 補缺口、清單、除權息
+#### 除權息增量更新（`download dividends --incremental`）
+
+`download dividends --all` 每檔問一次 FinMind（約 2,200 次，免費額度約 4 小時），但一般一週只有少數股票除權息。增量更新先用**不耗 FinMind 額度**的兩層偵測找出這些股票：
+
+1. **官方除權除息計算結果表**：證交所 TWT49U、櫃買中心 exDailyQ，都能查任意日期區間（每 31 天一次請求）。每次從上次查到的日期往前 3 天開始查，停機幾週也不會漏；第一次查最近 60 天。
+2. **價差偵測**（在 `snapshot` 裡順便做，不多發請求）：正常交易日「收盤價 − 前一日收盤價」一定等於交易所公布的漲跌。除權息、減資、分割當天不會相等（證交所還會在漲跌欄標 `X`），可補抓官方名單漏列的事件。
+
+偵測到的事件存在 `corporate_action_events`。之後只對這些股票向 FinMind 下載除權息（價差偵測到的另外下載減資），並**只重算這些股票的還原價**。`corporate_actions` 仍然只由 FinMind 寫入，還原價算法的資料來源維持一致。
+
+- 某事件在 `corporate_actions` 出現該股該日的紀錄就算「已解決」；已經有資料的不會再發請求。
+- FinMind 有時晚幾天才收錄，未解決的事件下次會再試；試滿 5 次仍沒有，標為 `unresolved` 並列在輸出中，需要人工查證（例如用官方公告確認是否真有事件）。
+- FinMind 連線或額度問題不算一次嘗試，下次照常重試。
+- `--dry-run`：只列出偵測到的事件，不發 FinMind 請求、不寫入。
+
+輸出範例：
+
+```
+official lists: TWSE 2026-12-05..2026-12-08, TPEX 2026-12-05..2026-12-08 | common-stock events 6 | new 6
+pending events (ex date <= as_of): 6
+FinMind requests for 6 stocks: 4912 6277 ...
+resolved 6 | unresolved (gave up) 0 | re-processed 6 stocks
+```
+
+### 5.2 每週一次（或漏跑幾天後）：FinMind 補缺口、清單
 
 ```bash
 python -m backend.cli download reference          # 股票清單、交易日曆（幾次請求）
 python -m backend.cli download prices --all       # 只補缺口；每天都有跑 snapshot 的股票會直接略過
 python -m backend.cli download per --all          # 同上
-python -m backend.cli download dividends --all    # 除權息仍需逐檔（約 2,200 次請求，免費額度約 4 小時）
 python -m backend.cli process --all
 ```
 
-- 除權息會影響還原價。除權息旺季（6–9 月）建議每週跑；其他月份每月一次即可。
+- 除權息改由每天的 `download dividends --incremental` 處理。全市場的 `download dividends --all`（約 4 小時）降為**每季一次的兜底檢查**，例如在除權息旺季（6–9 月）結束後跑一次。
 - 每次 FinMind 更新會重新下載最後 7 天；若與快照數值不同，舊值保存在 `data_revisions`，不會無聲覆蓋。
 
 ### 5.3 每月 10 日後／每季財報公布後
@@ -217,7 +241,7 @@ python -m backend.cli download fundamentals --all   # 財報（季報公布後�
 
 | 指令 | 作用 |
 |---|---|
-| `init-db` | 建立資料庫；若是舊版資料庫會自動升級（目前為 schema v3）。可重複執行 |
+| `init-db` | 建立資料庫；若是舊版資料庫會自動升級（目前為 schema v8）。可重複執行 |
 | `registry` | 寫入／更新「資料來源登錄」（來源、欄位、限制、驗證方式） |
 | `status` | 顯示每張資料表的筆數，以及下載紀錄統計（成功、失敗、付費限制） |
 | `version "說明文字"` | 記錄一個資料版本（各表筆數、最後修訂、雜湊值） |
@@ -250,6 +274,8 @@ python -m backend.cli download <類型> [--stocks 代號 ... | --all] [選項]
 | `--start 2013-01-01` | 起始日 | 2013-01-01 |
 | `--end YYYY-MM-DD` | 結束日 | 最後一個已定稿交易日 |
 | `--force` | 忽略下載紀錄，重新下載 | 關閉 |
+| `--incremental` | 只用於 `dividends`：先以官方除權息名單與價差偵測找出有事件的股票，只對它們下載（見第 5 節） | 關閉 |
+| `--dry-run` | 搭配 `--incremental`：只列出事件，不發 FinMind 請求、不寫入 | 關閉 |
 
 > 起始日 2013-01-01 是刻意的：週線 SMA55 需要約 57 週暖機，才能從 2015 年開始回測。
 
@@ -474,6 +500,7 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 | `data_validation_log` | 每次資料品質檢查的問題 |
 | `data_revisions` | 被資料商修正過的舊值 |
 | `data_download_log` | 每次下載請求的結果（續傳依據） |
+| `corporate_action_events` | 除權息雷達偵測到的事件（官方名單或價差偵測）與處理狀態 `pending`／`resolved`／`unresolved` |
 | `data_source_registry`、`data_versions` | 資料來源資訊、資料版本 |
 
 ---
@@ -508,6 +535,8 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 | `snapshot` 的上市日期比上櫃早一天 | 證交所 OpenAPI 晚上更新較慢 | 正常；隔天早上再跑一次就會補上 |
 | `snapshot` 顯示 `not_trading_day` | 那天是休市日，或日曆完全沒有資料 | 日曆為空時先跑 `download reference` |
 | `snapshot` 出現 `calendar: ... not extended` | 日曆落後超過一個交易日 | 資料照常寫入；有空時跑 `download reference` 補齊日曆 |
+| `download dividends --incremental` 有 `unresolved` | FinMind 試 5 次都沒有那天的除權息紀錄 | 到證交所／櫃買中心公告查證；確有事件時跑 `download dividends --stocks 代號 --force` |
+| `database is locked` 仍出現 | 另一個寫入指令持有資料庫超過 30 秒 | 系統會自動等 30 秒；仍失敗就等另一個指令結束再跑 |
 | `snapshot` 的 `gap_not_logged` 很多 | 那些股票在前一交易日之前有缺口 | 跑一次 `download prices --all`、`download per --all` 補齊，之後就會接上 |
 
 ---
@@ -521,7 +550,7 @@ pd.read_sql("""SELECT week_key, week_end, close FROM weekly_prices
 - **無成交日之後的參考價**可能與官方不同（只影響成交稀少的股票）。
 - **推斷的上市日**可能比實際早 1–3 週（不影響交易，因策略需長暖機期）。
 - FinMind 免費額度：文件寫 600 次／小時，實際可能更少；全市場首次下載需要一整個晚上。
-- 官方 OpenAPI 只提供最新一天，且沒有除權息結果、現金流量表；這些仍需 FinMind。
+- 官方 OpenAPI 只提供最新一天，且沒有現金流量表。除權息事件由官方名單偵測，但數值（`corporate_actions`）仍來自 FinMind。
 
 ---
 

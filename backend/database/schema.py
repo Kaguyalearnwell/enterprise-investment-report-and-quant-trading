@@ -764,3 +764,29 @@ TABLE_KEYS.update({
     "valuation_daily": ("stock_id", "date"),
 })
 REQUIRED_TABLES = REQUIRED_TABLES + ("financial_statements", "monthly_revenue", "dividend_policy", "valuation_daily")
+
+# ---- v8: corporate-action radar (official ex-rights lists + price-change discrepancies) -------------
+# One row per detected event. FinMind stays the source of corporate_actions; an event is
+# 'resolved' once corporate_actions holds a row for (stock_id, ex_date).
+SCHEMA_V8: list[str] = [
+    f"""
+    CREATE TABLE corporate_action_events (
+        stock_id        TEXT NOT NULL,
+        {_date('ex_date')},
+        detector        TEXT NOT NULL CHECK (detector IN ('twse_twt49u','tpex_exdailyq','price_discrepancy')),
+        kind            TEXT,               -- 權 / 息 / 權息 (official lists); NULL for price_discrepancy
+        before_close    REAL,
+        reference_price REAL,
+        value           REAL,               -- 權值+息值 (official) or the unexplained price gap (discrepancy)
+        detail          TEXT,
+        status          TEXT NOT NULL CHECK (status IN ('pending','resolved','unresolved')),
+        attempts        INTEGER NOT NULL DEFAULT 0,
+        {_ts('detected_at')},
+        resolved_at     TEXT CHECK (resolved_at IS NULL OR resolved_at {TS_CHECK}),
+        PRIMARY KEY (stock_id, ex_date, detector)
+    ) STRICT
+    """,
+    "CREATE INDEX ix_corporate_action_events_status ON corporate_action_events (status, ex_date)",
+]
+TABLE_KEYS.update({"corporate_action_events": ("stock_id", "ex_date", "detector")})
+REQUIRED_TABLES = REQUIRED_TABLES + ("corporate_action_events",)

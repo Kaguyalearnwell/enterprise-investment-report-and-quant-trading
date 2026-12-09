@@ -35,12 +35,14 @@ from pathlib import Path
 import pandas as pd
 
 from backend.data.collectors.downloader import DATASETS, default_as_of
+from backend.data.collectors.exrights import ExRightsRadar
 from backend.data.providers.official_openapi import (
     SOURCES,
     OfficialOpenAPI,
     SnapshotError,
     normalize_prices,
     normalize_valuation,
+    price_changes,
 )
 from backend.database.db_manager import DatabaseManager, utc_now
 
@@ -70,6 +72,7 @@ class SnapshotResult:
     coverage_logged: int = 0
     gap_not_logged: int = 0            # older days missing: left for the FinMind incremental download
     calendar_note: str = ""
+    flagged: list[str] = field(default_factory=list)   # price-change discrepancies -> corporate_action_events
     compared: int = 0
     mismatches: list[str] = field(default_factory=list)
     unknown_codes: list[str] = field(default_factory=list)
@@ -138,6 +141,9 @@ class SnapshotUpdater:
             res.inserted, res.updated = up.inserted, up.updated
             if kind == "prices":
                 self._update_price_spans(write["stock_id"].tolist())
+        if kind == "prices":
+            res.flagged = ExRightsRadar(self.db, api=None, as_of=self.as_of).record_discrepancies(
+                exchange, date, price_changes(raw, exchange))
         self._log_coverage(res, write["stock_id"].tolist(), log_name, date, http_status, in_calendar)
         return res
 
@@ -187,12 +193,12 @@ class SnapshotUpdater:
                 a, b = r[c], r[f"{c}_db"]
                 a = None if a is None or pd.isna(a) else float(a)
                 b = None if b is None or pd.isna(b) else float(b)
-                if kind == "per" and c == "per":      # "no P/E" is NULL here and may be 0 from another source
+                if c in ("per", "dividend_yield"):    # "no P/E" / "no dividend" is NULL on TWSE, 0 in FinMind
                     a, b = (a or None), (b or None)
                 if (a is None) != (b is None) or (a is not None and abs(a - b) > tol):
                     bad.append(f"{c} {a} vs {b}")
             if bad:
-                res.mismatches.append(f"{r['stock_id']}: " + "; ".join(bad) + f" (db source {r['source']})")
+                res.mismatches.append(f"{r['stock_id']}: " + "; ".join(bad) + f" (db source {r['source_db']})")
 
     def _log_coverage(self, res: SnapshotResult, stock_ids: list[str], log_name: str, date: str,
                       http_status: int, in_calendar: bool) -> None:
@@ -259,6 +265,9 @@ def format_results(results: list[SnapshotResult]) -> str:
             lines.append(f"    calendar: {r.calendar_note}")
         for x in r.mismatches[:10]:
             lines.append(f"    mismatch {x}")
+        if r.flagged:
+            lines.append(f"    possible corporate action (close - prev close != exchange change), queued for "
+                         f"`download dividends --incremental`: {' '.join(r.flagged[:30])}")
         if r.unknown_codes:
             lines.append(f"    not in security_master (first 20): {' '.join(r.unknown_codes)}")
     return "\n".join(lines)
