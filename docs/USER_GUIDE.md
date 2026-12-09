@@ -223,13 +223,52 @@ python -m backend.cli download revenue --all        # 月營收（每月 10 日�
 python -m backend.cli download fundamentals --all   # 財報（季報公布後，建議整晚跑）
 ```
 
-**自動排程**（擇一）：
+### 5.4 自動排程
 
-- **Windows**：「工作排程器」→ 建立基本工作 → 每個工作日 08:00 → 動作「啟動程式」，指向一個包含 5.1 指令的 `.bat` 檔。
-- **macOS / Linux**：`crontab -e` 加入一行（路徑改成你的）：
-  ```
-  0 8 * * 1-6 cd /path/to/repo && .venv/bin/python -m backend.cli snapshot >> reports/logs/cron.log 2>&1
-  ```
+`scripts/daily_update.bat` 依序執行 5.1 的兩個指令，輸出寫到 `reports\logs\daily_日期.log`，最後一行是 `OK` 或 `FINISHED WITH ERRORS`。
+
+**排程時間**：建議**週二到週六早上 08:00**。早上跑的是前一個交易日的資料，所以週二到週六涵蓋週一到週五；週一早上跑只會拿到週五的資料，週六已經抓過，不需要。
+
+**Windows：在專案資料夾的 PowerShell 貼上以下指令（只需一次）**
+
+```powershell
+$repo = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "$repo\scripts\daily_update.bat" -WorkingDirectory $repo
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday,Wednesday,Thursday,Friday,Saturday -At 8:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Action $action -Trigger $trigger -Settings $settings -Description "snapshot + dividends --incremental"
+```
+
+- `-StartWhenAvailable`：08:00 電腦沒開機或在睡眠時，開機後會盡快補跑。
+- 以你的帳號、在你登入時執行，會短暫出現一個命令視窗。
+
+**立刻測試一次、看結果**
+
+```powershell
+Start-ScheduledTask -TaskName "TaiwanStockDailyUpdate"
+Get-ScheduledTaskInfo -TaskName "TaiwanStockDailyUpdate" | Select-Object LastRunTime, LastTaskResult, NextRunTime
+Get-Content (Get-ChildItem reports\logs\daily_*.log | Sort-Object Name | Select-Object -Last 1) -Tail 25
+```
+
+`LastTaskResult` 為 `0` 表示成功，`1` 表示某一步失敗（看日誌），`267009` 表示還在執行。剛啟動時要等約 1 分鐘再查。
+
+**日常檢查**：偶爾看最新日誌的最後幾行，留意：
+- `FINISHED WITH ERRORS`：某一步失敗。網路或證交所暫時限流造成的，隔天會自動補上；連續幾天都失敗才需要處理。
+- `unresolved`：除權息事件 FinMind 試 5 次仍沒有資料，見第 10 節。
+- `too_early`：電腦時間在 18:00 前、而官方已公布當天資料時才會出現，早上排程不會遇到。
+
+**修改或移除排程**
+
+```powershell
+Set-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday,Wednesday,Thursday,Friday,Saturday -At 7:30)
+Unregister-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Confirm:$false
+```
+
+**macOS / Linux**：`crontab -e` 加入一行（路徑改成你的）：
+
+```
+0 8 * * 2-6 cd /path/to/repo && (.venv/bin/python -m backend.cli snapshot && .venv/bin/python -m backend.cli download dividends --incremental) >> reports/logs/cron.log 2>&1
+```
 
 ---
 
