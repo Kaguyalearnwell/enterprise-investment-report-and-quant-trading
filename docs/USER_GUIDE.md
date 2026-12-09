@@ -177,7 +177,7 @@ python -m backend.cli process --all                     # 只在要看還原 K �
 | `inserted` / `updated` / `kept_existing` | 新增／更新（同來源重跑）／已有 FinMind 資料而保留不動 |
 | `coverage_logged` | 已記入下載紀錄的股票：之後 `download prices --all` 會把這天視為已下載 |
 | `gap_not_logged` | 這檔在前一交易日之前還有缺口（或從未用 FinMind 下載過）：資料照寫，但**不記為已下載**，讓 FinMind 補缺口時一起處理 |
-| `compared` / `mismatches` | 與資料庫既有同日資料比對的筆數／不一致筆數（本益比空值與 0 視為相同） |
+| `compared` / `mismatches` | 與資料庫既有同日資料比對的筆數／不一致筆數（本益比、殖利率的空值與 0 視為相同：證交所對無本益比、無配息留空，FinMind 填 0） |
 | `not_in_master` | 股票清單裡沒有的代號（多為新上市或 ETF）；定期跑 `download reference` 更新清單 |
 | `possible corporate action ...` | 收盤價 − 前一日收盤價 ≠ 交易所公布的漲跌（或漲跌欄有 `X` 除權息標記）的普通股，已排入下一次 `download dividends --incremental` |
 

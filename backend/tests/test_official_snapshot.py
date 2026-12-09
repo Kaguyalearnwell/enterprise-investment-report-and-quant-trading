@@ -142,10 +142,13 @@ def test_existing_finmind_rows_are_compared_not_overwritten(db):
 
 
 def test_per_zero_and_null_count_as_same(db):
+    """1213 has no P/E and no dividend: TWSE leaves both fields empty (NULL), FinMind writes 0."""
     db.upsert("valuation_daily", [{"stock_id": "1213", "date": "2026-12-07", "per": 0.0, "pbr": 0.68,
-                                   "dividend_yield": None, "source": "finmind", "ingested_at": utc_now()}])
+                                   "dividend_yield": 0.0, "source": "finmind", "ingested_at": utc_now()},
+                                  {"stock_id": "3037", "date": "2026-12-07", "per": 36.75, "pbr": 6.60,
+                                   "dividend_yield": 0.28, "source": "finmind", "ingested_at": utc_now()}])
     r = SnapshotUpdater(db, FakeAPI(), as_of="2026-12-08").update("TWSE", "per", dry_run=True)
-    assert r.compared == 1 and r.mismatches == []
+    assert r.compared == 2 and r.mismatches == ["3037: pbr 6.56 vs 6.6 (db source finmind)"]
 
 
 def test_coverage_logged_only_when_contiguous(db):

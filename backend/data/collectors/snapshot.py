@@ -193,12 +193,12 @@ class SnapshotUpdater:
                 a, b = r[c], r[f"{c}_db"]
                 a = None if a is None or pd.isna(a) else float(a)
                 b = None if b is None or pd.isna(b) else float(b)
-                if kind == "per" and c == "per":      # "no P/E" is NULL here and may be 0 from another source
+                if c in ("per", "dividend_yield"):    # "no P/E" / "no dividend" is NULL on TWSE, 0 in FinMind
                     a, b = (a or None), (b or None)
                 if (a is None) != (b is None) or (a is not None and abs(a - b) > tol):
                     bad.append(f"{c} {a} vs {b}")
             if bad:
-                res.mismatches.append(f"{r['stock_id']}: " + "; ".join(bad) + f" (db source {r['source']})")
+                res.mismatches.append(f"{r['stock_id']}: " + "; ".join(bad) + f" (db source {r['source_db']})")
 
     def _log_coverage(self, res: SnapshotResult, stock_ids: list[str], log_name: str, date: str,
                       http_status: int, in_calendar: bool) -> None:
