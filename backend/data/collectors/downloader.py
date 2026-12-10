@@ -89,6 +89,7 @@ class RunSummary:
     gated: bool = False
     rows_inserted: int = 0
     rows_updated: int = 0
+    deferred: int = 0          # requests whose rows were partly not yet usable (logged 'partial', re-fetched next run)
     failures: list[str] = field(default_factory=list)
 
 
@@ -122,7 +123,7 @@ class Downloader:
         out = df.assign(available_from=[p[0] for p in pairs], availability_basis=[p[1] for p in pairs])
         dropped = out["available_from"].isna().sum()
         if dropped:      # beyond the known calendar: not usable yet; kept out until a later run
-            log.info("%s: %d rows not yet available (date beyond the trading calendar)", table, dropped)
+            log.debug("%s: %d rows not yet available (date beyond the trading calendar)", table, dropped)
         return out[out["available_from"].notna()]
 
     # ---- raw archive -----------------------------------------------------------------
@@ -293,15 +294,20 @@ class Downloader:
         if table == "daily_prices_raw":
             self._ensure_master(sid)
         data = self._with_availability(table, res.data) if table in FUNDAMENTAL_TABLES else res.data
-        if data.empty:
-            summary.empty += 1
-            self.db.log_download(log_name, sid, s, e, "empty", http_status=res.http_status)
+        deferred = len(res.data) - len(data)
+        if not data.empty:
+            up = self.db.upsert(table, self._stamp(data))
+            summary.rows_inserted += up.inserted
+            summary.rows_updated += up.updated
+            if table == "daily_prices_raw":
+                self._update_price_span(sid)
+        if deferred:
+            # Rows whose availability date lies beyond the loaded trading calendar (e.g. revenue filed today)
+            # were left out. 'partial' does not count as covered, so the next run asks for this range again.
+            summary.deferred += 1
+            self.db.log_download(log_name, sid, s, e, "partial", row_count=len(data), http_status=res.http_status,
+                                 error_message=f"{deferred} rows not yet available (beyond the trading calendar)")
             return
-        up = self.db.upsert(table, self._stamp(data))
-        summary.rows_inserted += up.inserted
-        summary.rows_updated += up.updated
-        if table == "daily_prices_raw":
-            self._update_price_span(sid)
         summary.success += 1
         self.db.log_download(log_name, sid, s, e, "success", row_count=len(res.data), http_status=res.http_status)
 
