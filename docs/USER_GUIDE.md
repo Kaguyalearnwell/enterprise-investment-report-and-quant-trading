@@ -215,15 +215,20 @@ python -m backend.cli process --all
 
 - 除權息改由每天的 `download dividends --incremental` 處理。全市場的 `download dividends --all`（約 4 小時）降為**每季一次的兜底檢查**，例如在除權息旺季（6–9 月）結束後跑一次。
 - 每次 FinMind 更新會重新下載最後 7 天；若與快照數值不同，舊值保存在 `data_revisions`，不會無聲覆蓋。
+- `scripts/weekly_update.bat` 會依序執行這四個指令，並在每月 12–18 日之間的那個週六加跑 `download revenue --all`。排程方式見 5.4。
 
 ### 5.3 每月 10 日後／每季財報公布後
 
 ```bash
-python -m backend.cli download revenue --all        # 月營收（每月 10 日前公布）
+python -m backend.cli download revenue --all        # 月營收（每月 10 日前公布）；weekly_update.bat 會自動跑
 python -m backend.cli download fundamentals --all   # 財報（季報公布後，建議整晚跑）
 ```
 
+**為什麼月營收有些公司當天沒寫進去**：營收在公布日的**下一個交易日**才算可用，以免回測用到當天盤後才公布的數字。如果資料庫的交易日曆還沒有那一天，例如營收今天才公布，或很久沒跑 `download reference`，那幾筆會先略過。這次請求會記成 `partial`，不算已下載，下一次跑同一個指令就會再要一次。所以應該先跑 `download reference`，隔天以後再跑 `download revenue --all`；weekly_update.bat 已經照這個順序。
+
 ### 5.4 自動排程
+
+#### 每日更新：`scripts/daily_update.bat`
 
 `scripts/daily_update.bat` 依序執行 5.1 的兩個指令，輸出寫到 `reports\logs\daily_日期.log`，最後一行是 `OK` 或 `FINISHED WITH ERRORS`。
 
@@ -264,10 +269,40 @@ Set-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Trigger (New-ScheduledTask
 Unregister-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Confirm:$false
 ```
 
-**macOS / Linux**：`crontab -e` 加入一行（路徑改成你的）：
+#### 每週更新：`scripts/weekly_update.bat`
+
+依序執行 `download reference`、`download prices --all`、`download per --all`，再視日期執行 `download revenue --all`，最後跑 `process --all`。輸出寫到 `reports\logs\weekly_日期.log`。
+
+- 月營收只在**每月 12–18 日之間的那個週六**跑（10 日公布期限之後的第一個週六）。其他週六會在日誌寫 `download revenue skipped`。
+- 要在其他日子補跑營收：`scripts\weekly_update.bat revenue`。
+- 某一步失敗不會中斷後面的步驟；再跑一次會從中斷處接著下載。
+
+**排程時間**：建議**週六 10:00**，避開 08:00 的每日更新。週六 18:00 前執行時，資料只到週五，週五已經是完整的一天。第一次補缺口或有營收的那週可能要跑幾小時，所以執行上限設 8 小時。
+
+```powershell
+$repo = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "$repo\scripts\weekly_update.bat" -WorkingDirectory $repo
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday -At 10:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 8)
+Register-ScheduledTask -TaskName "TaiwanStockWeeklyUpdate" -Action $action -Trigger $trigger -Settings $settings -Description "reference + prices/per gaps + revenue + process"
+```
+
+- `-WakeToRun`：電腦在睡眠時會被喚醒來執行。不需要的話可以拿掉。
+- 測試、查看結果、修改、移除的指令和每日排程相同，把名稱換成 `TaiwanStockWeeklyUpdate`、日誌換成 `weekly_*.log` 即可：
+
+```powershell
+Start-ScheduledTask -TaskName "TaiwanStockWeeklyUpdate"
+Get-ScheduledTaskInfo -TaskName "TaiwanStockWeeklyUpdate" | Select-Object LastRunTime, LastTaskResult, NextRunTime
+Get-Content (Get-ChildItem reports\logs\weekly_*.log | Sort-Object Name | Select-Object -Last 1) -Tail 30
+```
+
+日誌中的 `stocks have rows not usable yet` 是正常提示，表示有營收剛公布，下次會補上，見 5.3。
+
+**macOS / Linux**：`crontab -e` 加入兩行（路徑改成你的）：
 
 ```
 0 8 * * 2-6 cd /path/to/repo && (.venv/bin/python -m backend.cli snapshot && .venv/bin/python -m backend.cli download dividends --incremental) >> reports/logs/cron.log 2>&1
+0 10 * * 6 cd /path/to/repo && (.venv/bin/python -m backend.cli download reference; .venv/bin/python -m backend.cli download prices --all; .venv/bin/python -m backend.cli download per --all; [ $(date +\%d) -ge 12 ] && [ $(date +\%d) -le 18 ] && .venv/bin/python -m backend.cli download revenue --all; .venv/bin/python -m backend.cli process --all) >> reports/logs/cron-weekly.log 2>&1
 ```
 
 ---

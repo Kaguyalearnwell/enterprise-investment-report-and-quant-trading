@@ -266,6 +266,10 @@ def main(argv: list[str] | None = None) -> int:
         log.info("done %s: %s", ds, {k: v for k, v in vars(summ).items() if k != "failures"})
         for f in summ.failures[:20]:
             log.warning("failed: %s", f)
+        if summ.deferred:
+            log.info("%s: %d stocks have rows not usable yet (published on or after the last trading day in the "
+                     "calendar); they are logged 'partial' and fetched again by the next run of this command",
+                     ds, summ.deferred)
         if summ.failed or summ.gated:
             rc = 1
     return rc

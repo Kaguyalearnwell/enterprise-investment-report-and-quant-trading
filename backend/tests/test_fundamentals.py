@@ -75,3 +75,35 @@ def test_download_with_availability_and_point_in_time_read(tmp_path):
     assert (old.available_from, old.availability_basis) == ("2024-02-21", "fallback_rule")
     assert len(db.read_sql("SELECT * FROM valuation_daily")) == 7
     db.close()
+
+
+def test_rows_beyond_calendar_are_logged_partial_and_fetched_again(tmp_path):
+    """Revenue filed on the last calendar day has no 'next trading day' yet: keep the other rows, log the
+    request 'partial' (not covered) so the next run asks again instead of skipping the stock."""
+    db = DatabaseManager(tmp_path / "p.sqlite")
+    db.initialize()
+
+    def calendar(last):
+        days = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2023-12-01", last)]
+        db.upsert("trading_calendar", [{"date": d, "exchange": "TWSE", "is_trading_day": 1, "session_type": "regular",
+                                        "source": "test", "ingested_at": NOW} for d in days])
+
+    calendar("2026-11-10")                      # Oct revenue was collected on 11-10 (the last loaded day)
+    db.upsert("security_master", [{"stock_id": "2330", "exchange": "TWSE", "security_type": "common",
+                                   "source": "test", "updated_at": NOW}])
+    dl = Downloader(db, provider(FundSession()), as_of="2026-11-10")
+    s = dl.download("revenue", ["2330"], "2024-01-01")
+    assert (s.success, s.deferred, s.empty) == (0, 1, 0) and s.rows_inserted > 0
+    assert db.read_sql("SELECT status FROM data_download_log WHERE dataset='TaiwanStockMonthRevenue'"
+                       ).status.tolist() == ["partial"]
+    assert db.read_sql("SELECT * FROM monthly_revenue WHERE revenue_month='2026-10'").empty
+    assert dl.plan("revenue", "2330", "2024-01-01", "2026-11-10") != []        # not skipped next time
+
+    calendar("2026-11-11")
+    dl = Downloader(db, provider(FundSession()), as_of="2026-11-11")
+    s = dl.download("revenue", ["2330"], "2024-01-01")
+    assert (s.success, s.deferred) == (1, 0)
+    rv = db.read_sql("SELECT available_from FROM monthly_revenue WHERE revenue_month='2026-10'")
+    assert rv.available_from.tolist() == ["2026-11-11"]
+    assert dl.plan("revenue", "2330", "2024-01-01", "2026-11-11") == []
+    db.close()
