@@ -224,6 +224,18 @@ python -m backend.cli download revenue --all        # 月營收（每月 10 日�
 python -m backend.cli download fundamentals --all   # 財報（季報公布後，建議整晚跑）
 ```
 
+**季報改用 `download quarterly`（quarterly_update.bat 每週六晚上自動跑）**：只下載最近一次法定期限「到期」的股票，資料包括損益表、資產負債表、現金流量表、股利政策。
+
+| 時點 | 做什麼 |
+|---|---|
+| 期限（年報 03-31、Q1 05-15、Q2 08-14、Q3 11-14）後的第一個交易日起 | 第一輪：每檔各下載一次 |
+| 再過 28 天 | 第二輪：補晚交或剛更正的財報 |
+| 其他時候 | 沒有到期的股票，幾秒就結束，不耗 FinMind 額度 |
+
+- 一輪約 8,000 次請求，FinMind 免費額度每小時 600 次，約 13 小時。中途停掉沒關係，下次會從還沒下載的股票接著跑。
+- 先看會下載多少、不送出請求：`python -m backend.cli download quarterly --dry-run`。
+- 月營收與本益比不在這裡，分別由每週更新與每日快照處理。
+
 **為什麼月營收有些公司當天沒寫進去**：營收在公布日的**下一個交易日**才算可用，以免回測用到當天盤後才公布的數字。如果資料庫的交易日曆還沒有那一天，例如營收今天才公布，或很久沒跑 `download reference`，那幾筆會先略過。這次請求會記成 `partial`，不算已下載，下一次跑同一個指令就會再要一次。所以應該先跑 `download reference`，隔天以後再跑 `download revenue --all`；weekly_update.bat 已經照這個順序。
 
 ### 5.4 自動排程
@@ -296,12 +308,34 @@ Get-ScheduledTaskInfo -TaskName "TaiwanStockWeeklyUpdate" | Select-Object LastRu
 Get-Content (Get-ChildItem reports\logs\weekly_*.log | Sort-Object Name | Select-Object -Last 1) -Tail 30
 ```
 
+#### 季報：`scripts/quarterly_update.bat`
+
+執行 `download quarterly`（見 5.3）。建議**每週六 20:00** 排程，週六 10:00 的每週更新最晚 18:00 結束，兩者不會重疊。大多數週六沒有到期的股票，幾秒就結束；到期的那週要跑約 13 小時，所以執行上限設 20 小時。輸出寫到 `reports\logs\quarterly_日期.log`。
+
+```powershell
+$repo = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "$repo\scripts\quarterly_update.bat" -WorkingDirectory $repo
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday -At 20:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 20)
+Register-ScheduledTask -TaskName "TaiwanStockQuarterlyUpdate" -Action $action -Trigger $trigger -Settings $settings -Description "statements + dividend policy when a filing deadline is due"
+```
+
+查看結果：
+
+```powershell
+Get-ScheduledTaskInfo -TaskName "TaiwanStockQuarterlyUpdate" | Select-Object LastRunTime, LastTaskResult, NextRunTime
+Get-Content (Get-ChildItem reports\logs\quarterly_*.log | Sort-Object Name | Select-Object -Last 1) -Tail 20
+```
+
+日誌第一行說明是哪個期限、第一輪還是第二輪；`nothing due` 代表這週不用下載。
+
 日誌中的 `stocks have rows not usable yet` 是正常提示，表示有營收剛公布，下次會補上，見 5.3。
 
-**macOS / Linux**：`crontab -e` 加入兩行（路徑改成你的）：
+**macOS / Linux**：`crontab -e` 加入三行（路徑改成你的）：
 
 ```
 0 8 * * 2-6 cd /path/to/repo && (.venv/bin/python -m backend.cli snapshot && .venv/bin/python -m backend.cli download dividends --incremental) >> reports/logs/cron.log 2>&1
+0 20 * * 6 cd /path/to/repo && .venv/bin/python -m backend.cli download quarterly >> reports/logs/cron-quarterly.log 2>&1
 0 10 * * 6 cd /path/to/repo && (.venv/bin/python -m backend.cli download reference; .venv/bin/python -m backend.cli download prices --all; .venv/bin/python -m backend.cli download per --all; [ $(date +\%d) -ge 12 ] && [ $(date +\%d) -le 18 ] && .venv/bin/python -m backend.cli download revenue --all; .venv/bin/python -m backend.cli process --all) >> reports/logs/cron-weekly.log 2>&1
 ```
 

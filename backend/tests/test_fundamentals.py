@@ -107,3 +107,46 @@ def test_rows_beyond_calendar_are_logged_partial_and_fetched_again(tmp_path):
     assert rv.available_from.tolist() == ["2026-11-11"]
     assert dl.plan("revenue", "2330", "2024-01-01", "2026-11-11") == []
     db.close()
+
+
+def test_quarterly_downloads_only_what_the_latest_deadline_made_due(tmp_path):
+    from backend.config.strategy_config import load_config
+    from backend.data.collectors.quarterly import QUARTERLY_DATASETS, format_plan, plan_quarterly, run_quarterly
+
+    class QSession(FundSession):          # no fixtures for balance sheets / cash flows: a verified empty answer
+        def get(self, url, params, timeout):
+            if params["dataset"] in ("TaiwanStockBalanceSheet", "TaiwanStockCashFlowsStatement"):
+                self.calls.append(dict(params))
+                return FakeResponse({"msg": "success", "status": 200, "data": []})
+            return super().get(url, params, timeout)
+
+    cfg = load_config()["fundamentals"]
+    db = DatabaseManager(tmp_path / "q.sqlite")
+    db.initialize()
+
+    def calendar(last):
+        days = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2023-12-01", last)]
+        db.upsert("trading_calendar", [{"date": d, "exchange": "TWSE", "is_trading_day": 1, "session_type": "regular",
+                                        "source": "test", "ingested_at": NOW} for d in days])
+
+    db.upsert("security_master", [{"stock_id": "2330", "exchange": "TWSE", "security_type": "common",
+                                   "source": "test", "updated_at": NOW}])
+    # 11-14 itself is the last loaded day: its next trading day is unknown, so Q2 (08-14) is the latest
+    calendar("2026-11-14")
+    p = plan_quarterly(db, Downloader(db, provider(QSession()), as_of="2026-11-14"), cfg, "2020-01-01")
+    assert (p.deadline, p.usable_from, p.target, p.second_pass) == ("2026-08-14", "2026-08-17", "2026-09-14", True)
+
+    calendar("2026-11-27")
+    dl = Downloader(db, provider(QSession()), as_of="2026-11-27")
+    plan, summ = run_quarterly(db, dl, cfg, "2020-01-01")
+    assert (plan.deadline, plan.usable_from, plan.target, plan.second_pass) == \
+        ("2026-11-14", "2026-11-16", "2026-11-16", False)                   # Q3 first pass
+    assert {ds: v for ds, v in plan.due.items()} == {ds: ["2330"] for ds in QUARTERLY_DATASETS}
+    assert [s.dataset for s in summ] == list(QUARTERLY_DATASETS) and all(s.failed == 0 for s in summ)
+    again = plan_quarterly(db, dl, cfg, "2020-01-01")
+    assert again.total == 0 and "nothing due" in format_plan(again)        # next week: nothing to fetch
+
+    calendar("2026-12-18")                                                   # 28 days later: second pass
+    p = plan_quarterly(db, Downloader(db, provider(QSession()), as_of="2026-12-18"), cfg, "2020-01-01")
+    assert (p.target, p.second_pass, p.total) == ("2026-12-14", True, 4)
+    db.close()

@@ -32,6 +32,7 @@ from backend.config.strategy_config import load_config
 from backend.core.logger import setup_logging
 from backend.data.collectors.downloader import DATASETS, Downloader, default_as_of
 from backend.data.collectors.exrights import ExRightsRadar, RadarResult, format_radar
+from backend.data.collectors.quarterly import format_plan, run_quarterly
 from backend.data.collectors.snapshot import SnapshotUpdater, format_results
 from backend.data.pipeline import DataPipeline, seed_source_registry
 from backend.data.providers.finmind_provider import FinMindProvider
@@ -55,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("download", help="download data (incremental, resumable)")
     d.add_argument("what", choices=["reference", "prices", "dividends", "capital-reductions", "all", "income", "balance",
-                                    "cashflow", "revenue", "dividend-policy", "per", "fundamentals"])
+                                    "cashflow", "revenue", "dividend-policy", "per", "fundamentals", "quarterly"])
     g = d.add_mutually_exclusive_group()
     g.add_argument("--stocks", nargs="+", help="stock ids")
     g.add_argument("--all", action="store_true", help="whole universe from security_master")
@@ -67,7 +68,8 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument("--incremental", action="store_true",
                    help="dividends only: find stocks with an ex-rights/ex-dividend event in the official TWSE/TPEx "
                         "lists or flagged by snapshot, and ask FinMind only for those")
-    d.add_argument("--dry-run", action="store_true", help="with --incremental: list the events; no FinMind requests")
+    d.add_argument("--dry-run", action="store_true",
+                   help="with --incremental or quarterly: show what would be fetched; no FinMind requests")
 
     sn = sub.add_parser("snapshot", help="daily after-close update of prices and P/E-P/B from the official "
                                          "TWSE/TPEx OpenAPI (latest trading day, whole market, no token)")
@@ -240,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
             log.error("--incremental is only available for `download dividends`")
             return 2
         return _dividends_incremental(db, dl, as_of, args.dry_run)
+    if what == "quarterly":
+        return _quarterly(db, dl, args.start, args.dry_run)
     if what in ("reference", "all"):
         for k, v in dl.sync_reference(args.start).items():
             log.info("reference %-28s %s", k, v)
@@ -270,6 +274,21 @@ def main(argv: list[str] | None = None) -> int:
             log.info("%s: %d stocks have rows not usable yet (published on or after the last trading day in the "
                      "calendar); they are logged 'partial' and fetched again by the next run of this command",
                      ds, summ.deferred)
+        if summ.failed or summ.gated:
+            rc = 1
+    return rc
+
+
+def _quarterly(db: DatabaseManager, dl: Downloader, start: str, dry_run: bool) -> int:
+    """Statements + dividend policy for the stocks the latest filing deadline made due (see quarterly.py)."""
+    plan, summaries = run_quarterly(db, dl, load_config()["fundamentals"], start, dry_run=dry_run)
+    print(format_plan(plan))
+    rc = 0
+    for summ in summaries:
+        print(f"{summ.dataset}: ok {summ.success} empty {summ.empty} partial {summ.deferred} failed {summ.failed}"
+              f"{' GATED' if summ.gated else ''} | rows inserted {summ.rows_inserted} updated {summ.rows_updated}")
+        for f in summ.failures[:20]:
+            log.warning("failed: %s", f)
         if summ.failed or summ.gated:
             rc = 1
     return rc

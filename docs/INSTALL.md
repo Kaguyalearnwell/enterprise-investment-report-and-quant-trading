@@ -113,7 +113,7 @@ python -m backend.cli process --all
 
 - 官方 OpenAPI 只給最新一天；漏跑的日子由 FinMind 補，系統會自動辨識缺口。
 - 台北時間 18:00 前，系統不會存入當天資料（避免未定稿的 K 棒）。
-- 自動排程：`scripts/daily_update.bat`（每日）、`scripts/weekly_update.bat`（每週）搭配 Windows 工作排程器，設定步驟見 [`USER_GUIDE.md`](USER_GUIDE.md) 5.4 節。
+- 自動排程：`scripts/daily_update.bat`（每日）、`scripts/weekly_update.bat`（每週）、`scripts/quarterly_update.bat`（季報）搭配 Windows 工作排程器，設定步驟見 [`USER_GUIDE.md`](USER_GUIDE.md) 5.4 節。
 - 詳細說明與輸出欄位見 [`USER_GUIDE.md`](USER_GUIDE.md) 第 5 節。
 
 ## 6. 常見問題
