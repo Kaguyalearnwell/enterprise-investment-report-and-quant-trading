@@ -65,6 +65,8 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument("--start", default=DEFAULT_START)
     d.add_argument("--end", default=None, help="default: last final trading day (today after 18:00 Taipei, else yesterday)")
     d.add_argument("--force", action="store_true", help="re-download even if already covered")
+    d.add_argument("--retry-pending", action="store_true",
+                   help="only stocks whose latest request for the dataset failed or was logged 'partial'")
     d.add_argument("--incremental", action="store_true",
                    help="dividends only: find stocks with an ex-rights/ex-dividend event in the official TWSE/TPEx "
                         "lists or flagged by snapshot, and ask FinMind only for those")
@@ -259,6 +261,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.limit:
         stocks = stocks[: args.limit]
+    if args.retry_pending:
+        if what in ("all", "fundamentals"):
+            log.error("--retry-pending takes one dataset (e.g. `download revenue --all --retry-pending`)")
+            return 2
+        stocks = dl.pending(what.replace("-", "_"), stocks)
+        log.info("%s: %d stocks with a failed or partial latest request", what, len(stocks))
+        if not stocks:
+            return 0
     datasets = (["prices", "dividends"] if what == "all" else
                 ["income", "balance", "cashflow", "revenue", "dividend_policy", "per"] if what == "fundamentals"
                 else [what.replace("-", "_")])

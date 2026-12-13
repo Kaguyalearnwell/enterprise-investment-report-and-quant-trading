@@ -285,7 +285,8 @@ Unregister-ScheduledTask -TaskName "TaiwanStockDailyUpdate" -Confirm:$false
 
 依序執行 `download reference`、`download prices --all`、`download per --all`，再視日期執行 `download revenue --all`，最後跑 `process --all`。輸出寫到 `reports\logs\weekly_日期.log`。
 
-- 月營收只在**每月 12–18 日之間的那個週六**跑（10 日公布期限之後的第一個週六）。其他週六會在日誌寫 `download revenue skipped`。
+- 月營收只在**每月 12–18 日之間的那個週六**跑全市場（10 日公布期限之後的第一個週六）。其他週六只用 `download revenue --all --retry-pending` 重試上次失敗或標成 `partial` 的股票，通常是 0 檔，不耗額度。日誌會寫 `full revenue run skipped`。
+- 股價與本益比只補到**最後一個交易日**：只要交易日曆已同步到當天，週六晚上或週日執行時，不會因為週末而重問每一檔股票。
 - 要在其他日子補跑營收：`scripts\weekly_update.bat revenue`。
 - 某一步失敗不會中斷後面的步驟；再跑一次會從中斷處接著下載。
 
@@ -382,6 +383,7 @@ python -m backend.cli download <類型> [--stocks 代號 ... | --all] [選項]
 | `--start 2013-01-01` | 起始日 | 2013-01-01 |
 | `--end YYYY-MM-DD` | 結束日 | 最後一個已定稿交易日 |
 | `--force` | 忽略下載紀錄，重新下載 | 關閉 |
+| `--retry-pending` | 只下載最近一次請求失敗（`failed`）或資料尚不可用（`partial`）的股票；一次只能一個資料集 | 關閉 |
 | `--incremental` | 只用於 `dividends`：先以官方除權息名單與價差偵測找出有事件的股票，只對它們下載（見第 5 節） | 關閉 |
 | `--dry-run` | 搭配 `--incremental`：只列出事件，不發 FinMind 請求、不寫入 | 關閉 |
 
