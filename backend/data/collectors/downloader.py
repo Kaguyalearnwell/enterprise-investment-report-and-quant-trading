@@ -52,6 +52,7 @@ DATASETS = {
     "per": ("valuation", "valuation_daily", "TaiwanStockPER", 7),
 }
 FUNDAMENTAL_TABLES = {"financial_statements", "monthly_revenue", "dividend_policy"}
+DAILY_DATASETS = {"prices", "per"}      # one row per trading day: nothing new after the last trading day
 
 
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
@@ -106,6 +107,7 @@ class Downloader:
             fundamentals_cfg = load_config()["fundamentals"]
         self.fcfg = fundamentals_cfg
         self._calendar = None
+        self._last_day: dict[str, str] = {}
 
     def _with_availability(self, table: str, df: pd.DataFrame) -> pd.DataFrame:
         """Attach available_from / availability_basis (point-in-time rules, backend/data/normalizers/availability.py)."""
@@ -217,9 +219,38 @@ class Downloader:
         return df["stock_id"].tolist()
 
     # ---- planning ----------------------------------------------------------------------
+    def last_trading_day(self, end: str) -> str:
+        """Last trading day on or before `end`, when the loaded calendar is known to reach `end`.
+
+        A weekend or holiday after the last covered trading day then plans no request (a run on Saturday
+        evening or Sunday does not re-ask every stock for the days since Friday). If the calendar was last
+        synced before `end`, the days after it are unknown and `end` is kept.
+        """
+        if end not in self._last_day:
+            known = self.db.read_sql("SELECT MAX(end_date) AS d FROM data_download_log WHERE dataset = "
+                                     "'TaiwanStockTradingDate' AND stock_id = '*' AND status = 'success'")["d"].iloc[0]
+            last = None
+            if known is not None and known >= end:
+                last = self.db.read_sql("SELECT MAX(date) AS d FROM trading_calendar WHERE exchange = 'TWSE' "
+                                        "AND is_trading_day = 1 AND date <= ?", (end,))["d"].iloc[0]
+            self._last_day[end] = last or end
+        return self._last_day[end]
+
+    def pending(self, dataset: str, stock_ids: Sequence[str]) -> list[str]:
+        """Stocks whose latest request for `dataset` ended 'failed' or 'partial' (to retry between full runs)."""
+        log_name = DATASETS[dataset][2]
+        df = self.db.read_sql(
+            "SELECT stock_id, status FROM data_download_log d WHERE dataset = ? AND updated_at = "
+            "(SELECT MAX(updated_at) FROM data_download_log WHERE dataset = d.dataset AND stock_id = d.stock_id)",
+            (log_name,))
+        bad = set(df.loc[df["status"].isin(["failed", "partial"]), "stock_id"])
+        return [s for s in stock_ids if s in bad]
+
     def plan(self, dataset: str, stock_id: str, start: str, end: str, force: bool = False) -> list[tuple[str, str]]:
         _, _, log_name, overlap = DATASETS[dataset]
         end = min(end, self.as_of)
+        if dataset in DAILY_DATASETS:
+            end = self.last_trading_day(end)
         delist = self.db.read_sql("SELECT delisting_date FROM security_master WHERE stock_id = ?", (stock_id,))
         ddate = delist["delisting_date"].iloc[0] if len(delist) else None
         if ddate is not None and ddate < start:

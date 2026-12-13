@@ -4,7 +4,8 @@ rem   1. download reference    security list + trading calendar (new listings, e
 rem   2. download prices --all fill gaps only; days covered by the daily snapshot are skipped
 rem   3. download per --all    same, for P/E, P/B, dividend yield
 rem   4. download revenue --all  only on the Saturday between the 12th and the 18th (after the
-rem      10th-of-month filing deadline); "weekly_update.bat revenue" forces it on any day
+rem      10th-of-month filing deadline); "weekly_update.bat revenue" forces it on any day. Other
+rem      weeks retry only the stocks whose last revenue request failed or was not usable yet
 rem   5. process --all         adjusted prices and derived data
 rem Output goes to reports\logs\weekly_YYYY-MM-DD.log. Exit code 0 = OK, 1 = a step failed.
 rem A failed step does not stop the later ones; re-running resumes where downloads stopped.
@@ -33,7 +34,8 @@ call :step download per --all
 if "%REVENUE%"=="1" (
   call :step download revenue --all
 ) else (
-  echo ----- download revenue skipped: day %DAY% is outside 12-18>> "%LOG%"
+  echo ----- full revenue run skipped: day %DAY% is outside 12-18; retrying failed/partial stocks only>> "%LOG%"
+  call :step download revenue --all --retry-pending
 )
 call :step process --all
 if "%RC%"=="0" (
